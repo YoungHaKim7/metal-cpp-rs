@@ -17,7 +17,14 @@
 - C++ 
   - https://developer.apple.com/metal/cpp/
 
-# Cocoa memory management.
+# apple공식 문서
+- [애플 문서 Memory Management Policy](https://developer.apple.com/library/archive/documentation/Cocoa/Conceptual/MemoryMgmt/Articles/mmRules.html)
+- [No, Cocoa is not deprecated. Apple's Cocoa—comprising core macOS frameworks like AppKit and Foundation—remains actively supported for building native Mac apps alongside SwiftUI](https://news.ycombinator.com/item?id=21164466)
+
+- Memory heaps
+  - [Take control of your app’s GPU memory management by creating a large memory allocation for various buffers, textures, and other resources.](https://developer.apple.com/documentation/metal/memory-heaps)
+
+### Cocoa memory management.
 - part1
   - https://lapcatsoftware.com/blog/2008/07/28/cocoa-memory-management-for-smarties-part-1-release-me-not/
 - part2
