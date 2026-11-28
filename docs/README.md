@@ -19,6 +19,8 @@
 
 # apple공식 문서
 - [애플 문서 Memory Management Policy](https://developer.apple.com/library/archive/documentation/Cocoa/Conceptual/MemoryMgmt/Articles/mmRules.html)
+- [About Memory Management](https://developer.apple.com/library/archive/documentation/Cocoa/Conceptual/MemoryMgmt/Articles/MemoryMgmt.html)
+  - https://github.com/MattGuerrette/metalcpp
 - [No, Cocoa is not deprecated. Apple's Cocoa—comprising core macOS frameworks like AppKit and Foundation—remains actively supported for building native Mac apps alongside SwiftUI](https://news.ycombinator.com/item?id=21164466)
 
 - Memory heaps
