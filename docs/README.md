@@ -32,6 +32,9 @@
 - part2
   - https://lapcatsoftware.com/blog/2008/08/25/cocoa-memory-management-for-smarties-part-2-working-with-a-nib/
 
+### What Is Cocoa?(옛날문서)
+- https://developer.apple.com/library/archive/documentation/Cocoa/Conceptual/CocoaFundamentals/WhatIsCocoa/WhatIsCocoa.html
+
 # 오리지날 코드 공부(C++20)
 - https://github.com/YoungHaKim7/macOS_gui_apple_metal_rs/tree/main/002_Cpp_Metal_Tutorials
 
