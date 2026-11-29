@@ -1,8 +1,9 @@
-name: Rust Unit Tests
+name: Rust CI
+
 on:
-  pull_request: {}
+  pull_request:
   push:
-    branches: main
+    branches: [main]
 
 env:
   CARGO_INCREMENTAL: 0
@@ -12,64 +13,63 @@ env:
   CARGO_NET_RETRY: 10
   RUSTUP_MAX_RETRIES: 10
 
-# Cancel previous runs of this workflow when a new commit is added to the PR, branch or tag
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
   fmt:
+    name: Rustfmt
     runs-on: ubuntu-latest
+
     steps:
       - uses: actions/checkout@v4
-      - uses: actions-rs/toolchain@v1
+
+      - uses: dtolnay/rust-toolchain@stable
         with:
-          toolchain: nightly
-          override: true
           components: rustfmt
-      - uses: actions-rs/cargo@v1
-        with:
-          command: fmt
-          args: --all -- --check
+
+      - name: Check formatting
+        run: cargo fmt --all -- --check
 
   clippy:
-    runs-on: ubuntu-latest
+    name: Clippy
+    runs-on: macos-15
+
     steps:
       - uses: actions/checkout@v4
-  #     - uses: actions-rs/toolchain@v1
-  #       with:
-  #         toolchain: stable
-  #         components: clippy
-  #         override: true
-  #     - uses: Swatinem/rust-cache@v2
-  #     - uses: actions-rs/clippy-check@v1
-  #       with:
-  #         name: clippy-all-features
-  #         token: ${{ secrets.GITHUB_TOKEN }}
-  #         args: --all-features --all-targets -- -D warnings
-  #     - uses: actions-rs/clippy-check@v1
-  #       with:
-  #         name: clippy-no-default-features
-  #         token: ${{ secrets.GITHUB_TOKEN }}
-  #         args: --no-default-features --all-targets -- -D warnings
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Clippy all features
+        run: cargo clippy --all-features --all-targets -- -D warnings
+
+      - name: Clippy without default features
+        run: cargo clippy --no-default-features --all-targets -- -D warnings
 
   test:
-    runs-on: ubuntu-latest
+    name: Unit Tests
+    runs-on: macos-15
     timeout-minutes: 30
+
     steps:
       - uses: actions/checkout@v4
-      - uses: actions-rs/toolchain@v1
-        with:
-          toolchain: stable
-          override: true
+
+      - uses: dtolnay/rust-toolchain@stable
+
       - uses: Swatinem/rust-cache@v2
+
       - name: Install cargo-nextest
-        run: curl -LsSf https://get.nexte.st/latest/linux | tar zxf - -C ${CARGO_HOME:-~/.cargo}/bin
-      - uses: actions-rs/cargo@v1
-        with:
-          command: test
-          args: --all-features --no-fail-fast --no-run
-      - uses: actions-rs/cargo@v1
-        with:
-          command: nextest
-          args: run --all-features --no-fail-fast --workspace --no-capture
+        uses: taiki-e/install-action@nextest
+
+      - name: Compile tests
+        run: cargo test --all-features --no-fail-fast --no-run
+
+      - name: Run tests
+        run: cargo nextest run --all-features --no-fail-fast --workspace --no-capture
+
+
