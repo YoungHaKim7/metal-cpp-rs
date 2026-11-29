@@ -1,6 +1,7 @@
 # 고쳐야할것
 - 이 프로젝트 완료하고 다음으로 고쳐야할것
   - [ ] https://github.com/YoungHaKim7/learn-metal-rust
+  - [ ] https://github.com/YoungHaKim7/metal_shader_viewer
 - examples 
   - [x] 001_hello_window.rs ~ 100 ㄱㅓ의 고침
 
