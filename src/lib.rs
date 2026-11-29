@@ -139,7 +139,7 @@
 //!   the Create Rule (`CFRetain` / `CFRelease` for functions containing `Create` or `Copy`)
 //!   and require explicit bridge casts (`__bridge`, `__bridge_retained`,` __bridge_transfer`)
 //!   when crossing between Objective-C/ARC and Core Foundation.
-//!   - https://leopard-adc.pepas.com/documentation/Cocoa/Conceptual/MemoryMgmt/Articles/mmCFObjects.html
+//!   - [https://leopard-adc.pepas.com/documentation/Cocoa/Conceptual/MemoryMgmt/Articles/mmCFObjects.html](https://leopard-adc.pepas.com/documentation/Cocoa/Conceptual/MemoryMgmt/Articles/mmCFObjects.html)
 //!
 //! ### AI 추가 질문하기
 //! - For deeper details on ownership semantics, see Apple's Memory Management Policy
@@ -147,9 +147,9 @@
 //!
 //! - Would you like to look into **ARC bridge casts** with Core Foundation,
 //!   **strong reference cycles** in blocks/delegates, or how **Metal / C++ (metal-cpp)** handles reference counting?
-//! - https://stackoverflow.com/questions/6578/understanding-reference-counting-with-cocoa-and-objective-c
-//! - https://developer.apple.com/library/archive/documentation/General/Conceptual/DevPedia-CocoaCore/ObjectOwnership.html
-//! - https://fullonrager.github.io/rys-objective-c-tutorial-archive/memory-management.html
+//! - [https://stackoverflow.com/questions/6578/understanding-reference-counting-with-cocoa-and-objective-c](https://stackoverflow.com/questions/6578/understanding-reference-counting-with-cocoa-and-objective-c)
+//! - [https://developer.apple.com/library/archive/documentation/General/Conceptual/DevPedia-CocoaCore/ObjectOwnership.html](https://developer.apple.com/library/archive/documentation/General/Conceptual/DevPedia-CocoaCore/ObjectOwnership.html)
+//! - [https://fullonrager.github.io/rys-objective-c-tutorial-archive/memory-management.html](https://fullonrager.github.io/rys-objective-c-tutorial-archive/memory-management.html)
 
 #![allow(non_snake_case, non_camel_case_types, non_upper_case_globals)]
 #![allow(unsafe_op_in_unsafe_fn)]
