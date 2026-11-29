@@ -48,6 +48,108 @@
 //!
 //! Crate version `0.1.0` — matching the requested Rust toolchain version
 //! (rustc 1.100.0 stable, edition 2024, `rust-version = "1.100.0"`).
+//! # how Metal / C++ (metal-cpp) handles reference counting?
+//! - `metal-cpp` **mirrors Objective-C Manual Retain-Release (MRR) directly in C++**,
+//!   requiring explicit `retain()` and `release()` calls on Metal object pointers,
+//!   alongside `NS::AutoreleasePool` for autoreleased objects.
+//! - Because `metal-cpp` is a header-only C++ wrapper over Objective-C Metal classes
+//!   (without Objective-C's Automatic Reference Counting), every `MTL::*`
+//!   and `NS::*` pointer wraps an underlying Objective-C object.
+//! ## Core Ownership Rules in 'metal-cpp'
+//!
+//! - **Owned objects** (`new*` / `alloc()`): Functions starting with `new` (e.g.,
+//!
+//! - **Base class methods**: All `MTL::*` classes inherit from `NS::Referencing<T>`,
+//!   which provides `->retain()`, `->release(), ->autorelease()`, and `->retainCount()`.
+//!
+//! ## Managing Autorelease Pools
+//!
+//! - Every thread executing `metal-cpp` calls—especially your main render
+//!   loop—must have an active `NS::AutoreleasePool` to prevent autoreleased objects
+//!   (like `MTL::CommandBuffer` or `CA::MetalDrawable`) from leaking.
+//!
+//! ```cpp
+//! // Create a pool per frame in your render loop
+//! NS::AutoreleasePool* pool = NS::AutoreleasePool::alloc()->init();
+//!
+//! MTL::CommandBuffer* cmdBuffer = commandQueue->commandBuffer(); // Autoreleased
+//! // ... encode commands and commit ...
+//!
+//! pool->release(); // Drains the pool and releases cmdBuffer
+//! ```
+//!
+//! ## Safe RAII Wrappers (`NS::SharedPtr`)
+//!
+//! - To avoid manual `->release()` calls and prevent leaks during early returns
+//!   or exceptions, metal-cpp provides `NS::SharedPtr<T>` (in `Foundation/NSSharedPtr.hpp`):
+//!   • `NS::TransferPtr(ptr)`: Wraps an already-owned (**+1**) object (like from `newBuffer()`)
+//!   without incrementing its retain count, calling `->release()` when the `SharedPtr` goes out of scope.
+//!   • `NS::RetainPtr(ptr)`: Wraps an unowned/autoreleased object (like from `commandBuffer()`)
+//!   by calling `->retain()` on construction and `->release()` on destruction.
+//! ```cpp
+//! // Automatically releases when `buffer` goes out of scope
+//! NS::SharedPtr<MTL::Buffer> buffer = NS::TransferPtr(
+//! device->newBuffer(1024, MTL::ResourceStorageModeShared)
+//! );
+//! ```
+//!
+//! ### AI 다른거 질문하기
+//! - Would you like to see how to wrap `metal-cpp` pointers for **Rust FFI** (`Drop` / `Clone` traits),
+//!   or look at a full **render loop lifecycle example**
+//!
+//! ## See Also
+//! - The following may also be of interest:
+//!  - There are similar memory management rules for Core Foundation objects
+//!    (see [Memory Management Programming Guide for Core Foundation](https://developer.apple.com/library/archive/documentation/CoreFoundation/Conceptual/CFMemoryMgmt/CFMemoryMgmt.html)).
+//!  - [Core Foundation Design Concepts](https://developer.apple.com/library/archive/documentation/CoreFoundation/Conceptual/CFDesignConcepts/CFDesignConcepts.html)
+//!  - [Advanced Memory Management Programming Guide](https://developer.apple.com/library/archive/documentation/Cocoa/Conceptual/MemoryMgmt/Articles/MemoryMgmt.html)
+//!
+//! # Cocoa manages object lifetimes using object ownership
+//! - **Cocoa manages object lifetimes using object ownership implemented via reference counting**.
+//!   An object stays in memory as long as at least one owner claims it, and is deallocated (`dealloc`)
+//!   when its reference count drops to zero.
+//!
+//! ## Core Ownership Rules
+//!
+//! - **Taking ownership**: You take ownership of an object
+//!   when you create it using a method starting with `alloc`, `new`, or `copy` (or `mutableCopy`),
+//!   or when you send it a `retain` message.
+//! - **Relinquishing ownership**: You must balance every ownership action
+//!   with a `release` or `autorelease` message when you are done with the object.
+//! - **Non-owned objects**: Objects returned by convenience constructors
+//!   or properties without `alloc`/`new`/`copy`/`retain` are not owned by you, though you can retain them if you need them to outlive the current scope.
+//! - [Apple Developer | Memory Management Policy](https://developer.apple.com/library/archive/documentation/Cocoa/Conceptual/MemoryMgmt/Articles/mmRules.html)
+//!
+//! ## MRR vs. ARC
+//!
+//! - **Manual Retain-Release (MRR)**: You explicitly write `retain`, `release`, and `autorelease` calls,
+//!   and release owned instance variables inside `-dealloc`. Unbalanced calls cause leaks or dangling pointers.
+//! - **Automatic Reference Counting (ARC)**: Enabled by default in modern Xcode,
+//!   the compiler automatically inserts `retain`, `release`,
+//!   and `autorelease` calls at compile time and forbids calling them manually. As documented in Apple's [Object ownership](https://developer.apple.com/library/archive/documentation/General/Conceptual/DevPedia-CocoaCore/ObjectOwnership.html) guide, ARC relies on strong references (the default, keeping objects alive) and weak references (`__weak` or `weak`, which do not keep objects alive and automatically become `nil` upon deallocation).
+//!
+//! ## Common Pitfalls
+//!
+//! - **Strong reference cycles (retain cycles)**: Two objects holding strong references
+//!   to each other prevent either from reaching a zero retain count;
+//!   break cycles by making one reference `weak` (such as a delegate or parent back-reference).
+//! - **Autorelease pools**: `autorelease` defers a `release` until the current `@autoreleasepool` block drains,
+//!   which is useful when returning newly created objects or limiting peak memory in tight loops.
+//! - **Core Foundation bridging**: Core Foundation functions follow
+//!   the Create Rule (`CFRetain` / `CFRelease` for functions containing `Create` or `Copy`)
+//!   and require explicit bridge casts (`__bridge`, `__bridge_retained`,` __bridge_transfer`)
+//!   when crossing between Objective-C/ARC and Core Foundation.
+//!   - https://leopard-adc.pepas.com/documentation/Cocoa/Conceptual/MemoryMgmt/Articles/mmCFObjects.html
+//!
+//! ### AI 추가 질문하기
+//! - For deeper details on ownership semantics, see Apple's Memory Management Policy
+//!   or community explanations on Stack Overflow.
+//!
+//! - Would you like to look into **ARC bridge casts** with Core Foundation,
+//!   **strong reference cycles** in blocks/delegates, or how **Metal / C++ (metal-cpp)** handles reference counting?
+//! - https://stackoverflow.com/questions/6578/understanding-reference-counting-with-cocoa-and-objective-c
+//! - https://developer.apple.com/library/archive/documentation/General/Conceptual/DevPedia-CocoaCore/ObjectOwnership.html
+//! - https://fullonrager.github.io/rys-objective-c-tutorial-archive/memory-management.html
 
 #![allow(non_snake_case, non_camel_case_types, non_upper_case_globals)]
 #![allow(unsafe_op_in_unsafe_fn)]
