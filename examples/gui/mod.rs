@@ -513,9 +513,38 @@ impl Frame {
         (v * self.px_per_unit).round() / self.px_per_unit
     }
 
+    /// Smallest stroke the canvas can show, in drawing units. The gallery
+    /// is drawn at one unit per Retina pixel; on a non-Retina display a
+    /// 1-unit stroke is half a device pixel, and antialiasing fades that to
+    /// almost nothing. Rectangles and lines are therefore never drawn
+    /// thinner than 1.5 device pixels. On a 2x display the floor is 1.5
+    /// units and leaves the examples' layouts untouched.
+    #[inline]
+    fn min_stroke(&self) -> f32 {
+        1.5 / self.px_per_unit
+    }
+
     /// Append a filled `w`×`h` quad (two triangles, six vertices) to
-    /// `verts`, converting drawing units to canvas units.
-    fn quad(verts: &mut Vec<Vertex>, z: f32, x: f32, y: f32, w: f32, h: f32, color: Color) {
+    /// `verts`, converting drawing units to canvas units. An extent smaller
+    /// than `min` is raised to it, keeping its sign (0 stays 0).
+    fn quad(
+        verts: &mut Vec<Vertex>,
+        z: f32,
+        min: f32,
+        x: f32,
+        y: f32,
+        w: f32,
+        h: f32,
+        color: Color,
+    ) {
+        let floor = |v: f32| {
+            if v != 0.0 && v.abs() < min {
+                min.copysign(v)
+            } else {
+                v
+            }
+        };
+        let (w, h) = (floor(w), floor(h));
         let (x, y, x1, y1) = (x * z, y * z, (x + w) * z, (y + h) * z);
         verts.extend_from_slice(&[
             Vertex::new(x, y, color),
@@ -532,10 +561,10 @@ impl Frame {
         self.clear = color;
     }
 
-    /// Add a filled rectangle.
+    /// Add a filled rectangle, at least [`Frame::min_stroke`] thick.
     pub fn rect(&mut self, x: f32, y: f32, w: f32, h: f32, color: Color) {
-        let z = self.zoom;
-        Self::quad(&mut self.verts, z, x, y, w, h, color);
+        let (z, min) = (self.zoom, self.min_stroke());
+        Self::quad(&mut self.verts, z, min, x, y, w, h, color);
     }
 
     /// Add a rectangle outline `border` drawing units thick.
@@ -554,7 +583,8 @@ impl Frame {
         self.verts.push(Vertex::new(c.0 * z, c.1 * z, color));
     }
 
-    /// Add a thick line segment (`width` in drawing units).
+    /// Add a line segment at least [`Frame::min_stroke`] wide (`width` in
+    /// drawing units).
     pub fn line(&mut self, x0: f32, y0: f32, x1: f32, y1: f32, width: f32, color: Color) {
         let dx = x1 - x0;
         let dy = y1 - y0;
@@ -562,6 +592,7 @@ impl Frame {
         if len < 1e-4 {
             return;
         }
+        let width = width.max(self.min_stroke());
         let (nx, ny) = (-dy / len * width * 0.5, dx / len * width * 0.5);
         self.tri(
             (x0 + nx, y0 + ny),
@@ -650,9 +681,12 @@ impl Frame {
                     while col < 5 && lit(col) {
                         col += 1;
                     }
+                    // No stroke floor here: glyph pixels are already whole
+                    // device pixels and must keep their exact size.
                     Self::quad(
                         &mut self.text_verts,
                         z,
+                        0.0,
                         cx + start as f32 * size,
                         y + row as f32 * size,
                         (col - start) as f32 * size,

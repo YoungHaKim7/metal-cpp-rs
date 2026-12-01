@@ -38,16 +38,10 @@
 era, Metal 4), implemented *concretely against the Objective-C ABI* — the
 same technique metal-cpp itself uses to bridge C++ to the runtime.
 
-Crate version `0.1.0`, built and checked with **rustc 1.100.0 stable**
-(edition 2024, `rust-version = "1.100.0"`) — matching the requested
+Crate version `0.1.1`, built and checked with **rustc 1.100.1 stable**
+(edition 2024, `rust-version = "1.100.1"`) — matching the requested
 toolchain version exactly. **Zero third-party dependencies.**
 
-```
-$ rustc --version
-rustc 1.100.0 (0ef1bc386 2026-11-09)
-$ cargo check --all-targets     # works on any host
-    Finished `dev` profile (0 errors, 0 warnings)
-```
 
 ## What is metal-cpp?
 

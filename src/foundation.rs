@@ -195,6 +195,11 @@ impl NSString {
 
     /// Convenience (safe) constructor from a Rust `&str` — UTF-8 encoded,
     /// like metal-cpp's `NS::String::string(pString, UTF8StringEncoding)`.
+    ///
+    /// Not `FromStr`: this is a constructor that returns an owned
+    /// `Strong<NSString>` and panics on an interior NUL, where the trait
+    /// promises a fallible conversion to a Rust value.
+    #[allow(clippy::should_implement_trait)]
     pub fn from_str(s: &str) -> Strong<NSString> {
         let c = CString::new(s).expect("string must not contain interior NUL");
         unsafe { NSString::stringWithCString(&c, StringEncoding::UTF8StringEncoding) }
@@ -252,11 +257,6 @@ impl NSString {
     /// Calls into the Objective-C runtime.
     pub unsafe fn UTF8String(&self) -> &CStr {
         CStr::from_ptr(send::<*const c_char>(self.as_raw(), sel!("UTF8String")))
-    }
-
-    /// Safe convenience: lossy decode of `-UTF8String`.
-    pub fn to_string(&self) -> String {
-        unsafe { self.UTF8String().to_string_lossy().into_owned() }
     }
 
     /// `-maximumLengthOfBytesUsingEncoding:`
