@@ -26,7 +26,7 @@ impl Editor {
                 "METAL-CPP-RS TEXT EDITOR".to_string(),
                 String::new(),
                 "TYPE TO INSERT. ENTER FOR A NEW LINE. BACKSPACE DELETES.".to_string(),
-                "ARROWS MOVE THE CARET. C CLEARS THE BUFFER.".to_string(),
+                "ARROWS MOVE THE CARET. CTRL+C CLEARS THE BUFFER.".to_string(),
                 String::new(),
             ],
             row: 4,

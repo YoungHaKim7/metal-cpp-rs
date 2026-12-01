@@ -8,7 +8,10 @@ mod gui;
 
 fn main() {
     let app = gui::App::new("001 - Hello Window", 640.0, 400.0);
-    app.run(|f| {
+    // `Frame::input().text()` holds only the characters typed during the
+    // current frame, so what the user has typed so far is kept here.
+    let mut typed = String::new();
+    app.run(move |f| {
         f.set_clear(gui::Color::rgb(0.04, 0.04, 0.08));
 
         // Dim vignette frame for a little polish.
@@ -37,15 +40,18 @@ fn main() {
             gui::Color::rgb(0.5, 0.7, 1.0),
         );
 
-        // Echo whatever the user types, with a blinking cursor.
-        let typed: String = f.input.text().chars().collect();
+        // Echo whatever the user types, with a blinking cursor. Backspace
+        // deletes the last character.
+        for ch in f.input.text().chars() {
+            if typed.len() < 48 {
+                typed.push(ch);
+            }
+        }
+        if f.input.key_pressed(gui::key::BACKSPACE) {
+            typed.pop();
+        }
         let cursor_visible = (f.time % 1.0) < 0.5;
-        let line = if typed.is_empty() {
-            String::new()
-        } else {
-            typed
-        };
-        let echo = format!("TYPING: {line}");
+        let echo = format!("TYPING: {typed}");
         f.text_center(
             f.width * 0.5,
             f.height * 0.62,
@@ -68,7 +74,7 @@ fn main() {
             f.width * 0.5,
             f.height - 44.0,
             2.0,
-            "TYPE TO ECHO - ESC OR CLICK THE RED BUTTON TO QUIT",
+            "TYPE TO ECHO - BACKSPACE DELETES - ESC OR CLICK THE RED BUTTON TO QUIT",
             gui::Color::GRAY,
         );
     });

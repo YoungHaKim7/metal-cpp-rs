@@ -664,6 +664,13 @@ impl Frame {
     /// custom shader pass, so it always sits on top.
     pub fn text(&mut self, x: f32, y: f32, size: f32, s: &str, color: Color) {
         let size = self.fitted_size(size, s, (self.width - x).max(0.0));
+        self.text_at_size(x, y, size, s, color);
+    }
+
+    /// Draw `s` with exactly `size` as the glyph pixel height. The caller
+    /// has chosen that size already (through `fitted_size`); this only
+    /// draws.
+    fn text_at_size(&mut self, x: f32, y: f32, size: f32, s: &str, color: Color) {
         let z = self.zoom;
         let (mut cx, y) = (self.snap(x), self.snap(y));
         for ch in s.chars() {
@@ -703,8 +710,11 @@ impl Frame {
 
     /// Draw bitmap text centered horizontally at `cx`.
     pub fn text_center(&mut self, cx: f32, y: f32, size: f32, s: &str, color: Color) {
-        let w = font::measure(self.fitted_size(size, s, self.width), s);
-        self.text(cx - w * 0.5, y, size, s, color);
+        // Half of the line must fit between `cx` and the right edge.
+        let avail = (2.0 * (self.width - cx)).min(self.width).max(0.0);
+        let size = self.fitted_size(size, s, avail);
+        let w = font::measure(size, s);
+        self.text_at_size(cx - w * 0.5, y, size, s, color);
     }
 
     /// Like [`Frame::text_center`], but the line is shrunk to fit within
@@ -719,8 +729,9 @@ impl Frame {
         s: &str,
         color: Color,
     ) {
-        let w = font::measure(self.fitted_size(size, s, max_w), s);
-        self.text(cx - w * 0.5, y, size, s, color);
+        let size = self.fitted_size(size, s, max_w);
+        let w = font::measure(size, s);
+        self.text_at_size(cx - w * 0.5, y, size, s, color);
     }
 
     /// Width of `s` rendered at `size` (for layout math).

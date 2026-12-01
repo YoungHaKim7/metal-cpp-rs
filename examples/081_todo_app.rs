@@ -180,9 +180,10 @@ fn main() {
             );
         }
 
-        // Keyboard.
+        // Keyboard. A space is part of a task's name (it only toggles the
+        // selection while the input line is empty, see below).
         for ch in f.input.text().chars() {
-            if ch.is_ascii_graphic() && todo.input.len() < 40 {
+            if (ch.is_ascii_graphic() || ch == ' ') && todo.input.len() < 40 {
                 todo.input.push(ch);
             }
         }

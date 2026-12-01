@@ -162,10 +162,14 @@ fn main() {
         }
 
         // ------------------------------------------------------------- header
+        // Title, then the step read-out at its measured width, then room for
+        // the PLAY/CLEAR buttons: at a larger title one of the three ran
+        // into the next.
+        let title_size = 4.0 * s;
         f.text(
             margin,
             26.0 * s,
-            5.0 * s,
+            title_size,
             "STEP SEQUENCER",
             gui::Color::WHITE,
         );
@@ -174,10 +178,8 @@ fn main() {
         } else {
             format!("STEP --/{}", STEPS)
         };
-        // After the title, at its measured width: at a fixed offset the
-        // label started inside the title's last letters.
         f.text(
-            margin + f.text_width(5.0 * s, "STEP SEQUENCER") + 24.0 * s,
+            margin + f.text_width(title_size, "STEP SEQUENCER") + 24.0 * s,
             34.0 * s,
             3.0 * s,
             &step_label,
