@@ -119,7 +119,9 @@ fn main() {
         let s = f.scale;
 
         // ------------------------------------------------------------- layout
-        let hud_h = 46.0 * s;
+        // The header holds two stacked lines of status under the plot's top
+        // edge: 5 + 7*3, then 28 + 7*2.
+        let hud_h = 48.0 * s;
         let footer_h = 34.0 * s;
         let rect = (
             10.0 * s,
@@ -211,7 +213,7 @@ fn main() {
         let scale_text = format!("SCALE {}", fmt_scale(cur.scale));
         f.text(
             f.width - 16.0 * s - f.text_width(3.0 * s, &scale_text),
-            12.0 * s,
+            5.0 * s,
             3.0 * s,
             &scale_text,
             gui::Color::YELLOW,
@@ -219,7 +221,8 @@ fn main() {
         let center_text = format!("CENTER {} {}", fmt_coord(cur.cx), fmt_coord(cur.cy));
         f.text(
             f.width - 16.0 * s - f.text_width(2.0 * s, &center_text),
-            30.0 * s,
+            // Below the scale line (5 + 7 * 3 = 26), which it used to overlap.
+            28.0 * s,
             2.0 * s,
             &center_text,
             gui::Color::GRAY,

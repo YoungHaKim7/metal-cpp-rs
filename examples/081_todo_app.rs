@@ -1,6 +1,8 @@
 //! 081 — Todo App: type a task, Enter to add it. Up/Down selects, Space
-//! toggles done, D deletes, click on a row toggles it too. Done tasks are
-//! grayed with a strikethrough.
+//! toggles done, D deletes, click on a row toggles it too — the Space and
+//! D actions apply only while the input line is empty, so a task name may
+//! contain spaces and the letter "d". Done tasks are grayed with a
+//! strikethrough.
 
 #[path = "gui/mod.rs"]
 mod gui;
@@ -204,28 +206,36 @@ fn main() {
         if f.input.key_pressed(gui::key::UP) && !todo.tasks.is_empty() {
             todo.selected = todo.selected.saturating_sub(1);
         }
-        if f.input.key_pressed(gui::key::DOWN) {
-            if !todo.tasks.is_empty() && todo.selected < todo.tasks.len() - 1 {
-                todo.selected += 1;
-            }
+        if f.input.key_pressed(gui::key::DOWN)
+            && !todo.tasks.is_empty()
+            && todo.selected < todo.tasks.len() - 1
+        {
+            todo.selected += 1;
         }
-        if f.input.key_pressed(gui::key::SPACE) {
-            if let Some(t) = todo.tasks.get_mut(todo.selected) {
-                t.1 = !t.1;
-            }
+        // The task actions on bare keys apply only while nothing is being
+        // typed: the space bar and the letter "d" are part of a task's name
+        // too, and used to toggle or delete the selection mid-word.
+        let typing = !todo.input.is_empty();
+        if !typing
+            && f.input.key_pressed(gui::key::SPACE)
+            && let Some(t) = todo.tasks.get_mut(todo.selected)
+        {
+            t.1 = !t.1;
         }
-        if f.input.key_pressed(gui::key::D) {
-            if !todo.tasks.is_empty() && todo.selected < todo.tasks.len() {
-                todo.tasks.remove(todo.selected);
-                todo.selected = todo.selected.saturating_sub(1);
-            }
+        if !typing
+            && f.input.key_pressed(gui::key::D)
+            && !todo.tasks.is_empty()
+            && todo.selected < todo.tasks.len()
+        {
+            todo.tasks.remove(todo.selected);
+            todo.selected = todo.selected.saturating_sub(1);
         }
 
         f.text(
             margin,
             H as f32 - 32.0,
             2.0,
-            "TYPE + ENTER ADD - UP/DOWN SELECT - SPACE TOGGLE - D DELETE",
+            "TYPE + ENTER ADD - UP/DOWN SELECT - SPACE TOGGLE - D DELETE (NOT WHILE TYPING)",
             gui::Color::GRAY,
         );
     });

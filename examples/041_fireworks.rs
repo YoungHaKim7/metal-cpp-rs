@@ -52,8 +52,10 @@ impl Show {
     }
 
     fn launch(&mut self, x: f32, ground_y: f32) {
-        let vy = -(430.0 + self.rng.f32() * 150.0);
-        let burst_y = (ground_y + vy * vy / (2.0 * GRAVITY)).max(70.0);
+        // The rise peaks vy^2 / 2g *above* the ground; the rocket climbs to
+        // that apex and bursts there.
+        let vy = -(560.0 + self.rng.f32() * 330.0);
+        let burst_y = (ground_y - vy * vy / (2.0 * GRAVITY)).max(70.0);
         self.rockets.push(Rocket {
             x,
             y: ground_y,
@@ -70,7 +72,9 @@ impl Show {
         }
         for i in 0..BURST {
             let a = (i as f32 / BURST as f32) * std::f32::consts::TAU + self.rng.f32() * 0.25;
-            let sp = 60.0 + self.rng.f32() * 270.0;
+            // Fast enough that a burst opens to a couple of hundred pixels
+            // before drag (DRAG) and fading stop it.
+            let sp = 110.0 + self.rng.f32() * 330.0;
             self.sparks.push(Spark {
                 x: r.x,
                 y: r.y,
@@ -155,7 +159,8 @@ fn main() {
             let t = (s.age / s.life).clamp(0.0, 1.0);
             let a = (1.0 - t) * (1.0 - t);
             let c = gui::Color::hsv(s.hue, 0.7, 1.0);
-            let sz = 2.6 - 1.4 * t;
+            // 7..3 units: 3.5..1.5 device pixels on a non-Retina display.
+            let sz = 7.0 - 4.0 * t;
             f.rect(
                 s.x - sz * 0.5,
                 s.y - sz * 0.5,

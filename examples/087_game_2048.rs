@@ -81,27 +81,27 @@ impl Game {
     /// 2 up, 3 down) into a 4-array ordered from the slide target.
     fn gather(&self, dir: usize, k: usize) -> [u32; N] {
         let mut line = [0u32; N];
-        for j in 0..N {
+        for (j, slot) in line.iter_mut().enumerate() {
             let (x, y) = match dir {
                 0 => (j, k),
                 1 => (N - 1 - j, k),
                 2 => (k, j),
                 _ => (k, N - 1 - j),
             };
-            line[j] = self.grid[y * N + x];
+            *slot = self.grid[y * N + x];
         }
         line
     }
 
     fn scatter(&mut self, dir: usize, k: usize, line: &[u32; N]) {
-        for j in 0..N {
+        for (j, &tile) in line.iter().enumerate() {
             let (x, y) = match dir {
                 0 => (j, k),
                 1 => (N - 1 - j, k),
                 2 => (k, j),
                 _ => (k, N - 1 - j),
             };
-            self.grid[y * N + x] = line[j];
+            self.grid[y * N + x] = tile;
         }
     }
 
@@ -117,7 +117,7 @@ impl Game {
                 self.scatter(dir, k, &line);
                 moved_any = true;
                 self.score += gained;
-                if self.grid.iter().any(|&v| v == 2048) && !self.banner {
+                if self.grid.contains(&2048) && !self.banner {
                     self.banner = true;
                 }
             }
@@ -132,7 +132,7 @@ impl Game {
     }
 
     fn can_move(&self) -> bool {
-        if self.grid.iter().any(|&v| v == 0) {
+        if self.grid.contains(&0) {
             return true;
         }
         for y in 0..N {

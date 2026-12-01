@@ -10,6 +10,7 @@
 
 use std::{
     ffi::{CStr, CString, c_char},
+    fmt,
     marker::PhantomData,
 };
 
@@ -339,6 +340,19 @@ impl NSString {
             0 => ComparisonResult::OrderedSame,
             _ => ComparisonResult::OrderedDescending,
         }
+    }
+}
+
+/// Lossy UTF-8 decoding of `-UTF8String`. This is what `to_string()` and
+/// `{}` formatting use.
+impl fmt::Display for NSString {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        // # Safety
+        // The caller holds a live `NSString`; `UTF8String` returns a buffer
+        // that is valid for as long as the object is, and it is copied out
+        // before this method returns.
+        let text = unsafe { self.UTF8String() }.to_string_lossy();
+        f.write_str(&text)
     }
 }
 

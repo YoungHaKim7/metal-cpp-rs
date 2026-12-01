@@ -193,11 +193,15 @@ fn main() {
             );
         }
         let shown = calc.display();
-        let dw = f.text_width(7.0, &shown);
+        // Right-aligned in the display; a long entry gets a smaller size
+        // rather than running past the display's right-hand edge.
+        let avail = W as f32 - 2.0 * margin - 20.0;
+        let shown_size = (avail / (6.0 * shown.chars().count() as f32)).min(7.0);
+        let dw = f.text_width(shown_size, &shown);
         f.text(
             (W as f32 - margin - 10.0 - dw).max(margin + 10.0),
-            66.0,
-            7.0,
+            66.0 + (7.0 - shown_size) * 3.5,
+            shown_size,
             &shown,
             gui::Color::WHITE,
         );
@@ -233,10 +237,10 @@ fn main() {
             if f.input.mouse_pressed() && hovered {
                 match kind {
                     0 => {
-                        if let Some(d) = label.chars().next() {
-                            if d.is_ascii_digit() {
-                                calc.digit(d);
-                            }
+                        if let Some(d) = label.chars().next()
+                            && d.is_ascii_digit()
+                        {
+                            calc.digit(d);
                         }
                     }
                     1 => calc.set_op(match label {
@@ -255,7 +259,10 @@ fn main() {
             }
         }
 
-        // Keyboard input.
+        // Keyboard input. Everything that arrives as typed text goes through
+        // this loop: digits, operators and Enter ('\r'). Only the keys that
+        // type no character are handled by key code below it. (A digit used
+        // to be handled both ways, which entered it twice.)
         for ch in f.input.text().chars() {
             match ch {
                 '0'..='9' => calc.digit(ch),
@@ -268,44 +275,11 @@ fn main() {
                 _ => {}
             }
         }
-        if f.input.key_pressed(gui::key::ENTER) {
-            calc.equals();
-        }
         if f.input.key_pressed(gui::key::BACKSPACE) {
             calc.backspace();
         }
         if f.input.key_pressed(gui::key::C) {
             calc.clear();
-        }
-        if f.input.key_pressed(gui::key::NUM_0) {
-            calc.digit('0');
-        }
-        if f.input.key_pressed(gui::key::NUM_1) {
-            calc.digit('1');
-        }
-        if f.input.key_pressed(gui::key::NUM_2) {
-            calc.digit('2');
-        }
-        if f.input.key_pressed(gui::key::NUM_3) {
-            calc.digit('3');
-        }
-        if f.input.key_pressed(gui::key::NUM_4) {
-            calc.digit('4');
-        }
-        if f.input.key_pressed(gui::key::NUM_5) {
-            calc.digit('5');
-        }
-        if f.input.key_pressed(gui::key::NUM_6) {
-            calc.digit('6');
-        }
-        if f.input.key_pressed(gui::key::NUM_7) {
-            calc.digit('7');
-        }
-        if f.input.key_pressed(gui::key::NUM_8) {
-            calc.digit('8');
-        }
-        if f.input.key_pressed(gui::key::NUM_9) {
-            calc.digit('9');
         }
 
         f.text(

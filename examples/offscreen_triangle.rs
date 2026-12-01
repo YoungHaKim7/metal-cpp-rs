@@ -49,7 +49,7 @@ fn main() {
             eprintln!("MTLCreateSystemDefaultDevice() returned nil");
             std::process::exit(1);
         }
-        println!("device: {}", device.name().to_string());
+        println!("device: {}", *device.name());
 
         // 2. Compile shader source at runtime.
         let source = NSString::from_str(SHADER_SOURCE);

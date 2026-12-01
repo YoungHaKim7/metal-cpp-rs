@@ -12,17 +12,20 @@ const PI: f32 = std::f32::consts::PI;
 const MAX_DEPTH: usize = 12;
 const GROW_TIME: f32 = 10.0;
 
-fn branch(
-    f: &mut gui::Frame,
-    x: f32,
-    y: f32,
-    angle: f32,
-    len: f32,
-    depth: usize,
+/// What stays the same for every branch of one tree in one frame.
+#[derive(Clone, Copy)]
+struct Shape {
     max_depth: usize,
     spread: f32,
     sway: f32,
-) {
+}
+
+fn branch(f: &mut gui::Frame, shape: &Shape, x: f32, y: f32, angle: f32, len: f32, depth: usize) {
+    let Shape {
+        max_depth,
+        spread,
+        sway,
+    } = *shape;
     let wobble = (sway * 1.7 + depth as f32 * 0.6).sin() * 0.05;
     let a = angle + wobble;
     let (nx, ny) = (x + a.cos() * len, y + a.sin() * len);
@@ -32,28 +35,8 @@ fn branch(
     let width = (11.0 * 0.78f32.powi(depth as i32)).max(1.2);
     f.line(x, y, nx, ny, width, color);
     if depth < max_depth {
-        branch(
-            f,
-            nx,
-            ny,
-            a - spread,
-            len * 0.74,
-            depth + 1,
-            max_depth,
-            spread,
-            sway,
-        );
-        branch(
-            f,
-            nx,
-            ny,
-            a + spread,
-            len * 0.74,
-            depth + 1,
-            max_depth,
-            spread,
-            sway,
-        );
+        branch(f, shape, nx, ny, a - spread, len * 0.74, depth + 1);
+        branch(f, shape, nx, ny, a + spread, len * 0.74, depth + 1);
     }
 }
 
@@ -71,16 +54,19 @@ fn main() {
         let spread = 0.42 + 0.2 * (eff * 0.8).sin();
         let len0 = f.height * 0.15;
 
+        let shape = Shape {
+            max_depth: depth,
+            spread,
+            sway: eff,
+        };
         branch(
             f,
+            &shape,
             f.width * 0.5,
             f.height - 46.0,
             -PI / 2.0,
             len0,
             0,
-            depth,
-            spread,
-            eff,
         );
 
         f.text(24.0, 20.0, 4.0, "026 - FRACTAL TREE", gui::Color::WHITE);

@@ -91,6 +91,17 @@ fn main() {
         let (mx, my) = f.mouse();
         f.ring(mx, my, 12.0, 10.5, gui::Color::rgba(1.0, 1.0, 1.0, 0.35));
 
+        // An empty canvas says what to do with it.
+        if canvas.dots.is_empty() {
+            f.text_center(
+                f.width * 0.5,
+                f.height * 0.5 - 14.0,
+                4.0,
+                "CLICK ANYWHERE TO SPLAT PAINT",
+                gui::Color::rgb(0.36, 0.39, 0.5),
+            );
+        }
+
         f.text_center(
             f.width * 0.5,
             20.0,

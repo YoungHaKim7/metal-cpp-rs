@@ -174,8 +174,10 @@ fn main() {
         } else {
             format!("STEP --/{}", STEPS)
         };
+        // After the title, at its measured width: at a fixed offset the
+        // label started inside the title's last letters.
         f.text(
-            margin + 250.0 * s,
+            margin + f.text_width(5.0 * s, "STEP SEQUENCER") + 24.0 * s,
             34.0 * s,
             3.0 * s,
             &step_label,

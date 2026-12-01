@@ -299,9 +299,8 @@ fn main() {
         );
 
         // Locked cells.
-        for y in 0..ROWS {
-            for x in 0..COLS {
-                let c = game.board[y][x];
+        for (y, row) in game.board.iter().enumerate() {
+            for (x, &c) in row.iter().enumerate() {
                 if c != 0 {
                     draw_cell(
                         f,

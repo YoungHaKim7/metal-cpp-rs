@@ -195,10 +195,10 @@ fn main() {
         );
         let counter = "EXAMPLE 100 / 100";
         f.text(
-            f.width - 30.0 * s - f.text_width(2.5 * s, &counter),
+            f.width - 30.0 * s - f.text_width(2.5 * s, counter),
             24.0 * s,
             2.5 * s,
-            &counter,
+            counter,
             gui::Color::rgb(0.5, 0.7, 1.0),
         );
 

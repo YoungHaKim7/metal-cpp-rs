@@ -1,7 +1,8 @@
-//! 071 — Burning Ship: a fragment shader iterating z = (|Re z| + i|Im z|)^2
-//! + c over the classic vantage point centered near (-1.75, -0.03) with a
-//! half-height scale of about 0.045. Smooth iteration count drives a
-//! heatmap palette: black hull, deep red flanks, orange fire, pale embers.
+//! 071 — Burning Ship: a fragment shader iterating the map
+//! `z = (|Re z| + i|Im z|)^2 + c` over the classic vantage point centered
+//! near (-1.75, -0.03) with a half-height scale of about 0.045. Smooth
+//! iteration count drives a heatmap palette: black hull, deep red flanks,
+//! orange fire, pale embers.
 
 #[path = "gui/mod.rs"]
 mod gui;

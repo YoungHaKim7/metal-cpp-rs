@@ -63,7 +63,7 @@ impl Maze {
         self.open[COLS + 1] = true;
         while let Some(&(x, y)) = stack.last() {
             let dirs = [(2i32, 0), (-2, 0), (0, 2), (0, -2)];
-            let off = self.rng.index(4) as usize;
+            let off = self.rng.index(4);
             let mut carved = false;
             for k in 0..4 {
                 let (dx, dy) = dirs[(off + k) % 4];

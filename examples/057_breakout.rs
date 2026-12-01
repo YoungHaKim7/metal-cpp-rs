@@ -16,7 +16,10 @@ const BRICK_H: f32 = 24.0;
 const GAP: f32 = 5.0;
 const PAD_W: f32 = 96.0;
 const PAD_H: f32 = 13.0;
-const PAD_LIFT: f32 = 40.0;
+// Height of the paddle above the bottom edge. It clears the caption line
+// (drawn at `height - 40`): at 40 the paddle and the parked ball sat on the
+// caption.
+const PAD_LIFT: f32 = 96.0;
 const BALL_R: f32 = 7.5;
 const SPEED: f32 = 350.0;
 const LIVES: u32 = 3;
@@ -208,8 +211,8 @@ fn main() {
 
         // Bricks.
         let bw = brick_w(w);
-        for idx in 0..COLS * ROWS {
-            if !game.alive[idx] {
+        for (idx, &alive) in game.alive.iter().enumerate() {
+            if !alive {
                 continue;
             }
             let col = idx % COLS;

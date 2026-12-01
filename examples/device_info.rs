@@ -17,7 +17,7 @@ fn main() {
         for i in 0..count {
             let dev = devices.objectAtIndex(i);
             println!("--- device[{i}] ---");
-            println!("  name:                       {}", dev.name().to_string());
+            println!("  name:                       {}", *dev.name());
             println!("  registryID:                 {}", dev.registryID());
             println!("  hasUnifiedMemory:           {}", dev.hasUnifiedMemory());
             println!("  isLowPower:                 {}", dev.isLowPower());
@@ -51,7 +51,7 @@ fn main() {
 
             let arch = dev.architecture();
             if !arch.is_nil() {
-                println!("  architecture:               {}", arch.name().to_string());
+                println!("  architecture:               {}", *arch.name());
             }
 
             // Capability probes using MTL::GPUFamily (values verbatim from metal-cpp).

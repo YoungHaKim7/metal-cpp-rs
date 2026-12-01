@@ -15,40 +15,82 @@
 //! }
 //! ```
 //!
-//! The environment is a `Box<F>` holding the Rust closure. When Apple's
-//! runtime `Block_copy`es a stack block (which every escaping API does), the
-//! `copy_helper` moves ownership of the boxed closure into the heap copy and
-//! the `dispose_helper` drops it when the heap block is released. If an API
-//! merely *calls* the block without copying it, the boxed closure leaks —
-//! intentional, and the same contract Apple's block runtime establishes for
-//! stack blocks (`Block_copy` transfers ownership; without a copy there is
-//! nothing to run dispose on).
+//! # Ownership
 //!
-//! Blocks produced here are stack blocks valid for the duration of the call
-//! that passes them to the Objective-C API — the same lifetime rules as C++.
+//! The captured environment is a heap object holding the Rust closure, and
+//! every block referring to it owns one reference to it: the stack block
+//! ([`Block0`] / [`Block1`] / [`Block2`] value) while it lives, and every
+//! heap copy the runtime makes of it. `_Block_copy` is what escaping APIs
+//! call before they keep a block; the copy helper in the descriptor hands
+//! the copy a reference of its own, so one stack block can be copied any
+//! number of times and each copy disposes of exactly its own reference.
+//! The closure runs when the last reference goes away: when the `Block`
+//! value is dropped uncopied just as when the final heap copy is released.
+//!
+//! The copy and dispose helpers only move a reference count, so they do
+//! not depend on the closure's type: one static [`BlockDescriptor`] serves
+//! every block this module creates. The closure's destructor travels in the
+//! environment behind a type-erased function pointer ([`Env::free`]).
+//!
+//! # Lifetimes and threads
+//!
+//! A block is a *stack* block: the pointer from `as_raw` is valid only
+//! while the `Block` value is alive and must not outlive the call it is
+//! passed in, unless the callee copies it. The closure must be safe for
+//! every thread the API may invoke the block on; like the blocks runtime,
+//! this module does not enforce that. Invoking one closure from several
+//! threads at once is a data race in its captured state.
 
-use std::ffi::c_void;
+use std::{
+    ffi::c_void,
+    marker::PhantomData,
+    mem::size_of,
+    sync::atomic::{AtomicUsize, Ordering, fence},
+};
 
 use crate::objc_abi::Raw;
 
 const BLOCK_HAS_COPY_DISPOSE: i32 = 1 << 25;
 const BLOCK_HAS_DESCRIPTOR: i32 = 1 << 29;
 
+/// `Block_layout` — the literal as the runtime reads it.
 #[repr(C)]
 struct BlockLiteral {
     isa: *const c_void,
     flags: i32,
-    reserved: i32,
+    reserved: u32,
     invoke: *const c_void,
     descriptor: *const BlockDescriptor,
 }
 
+/// `Block_descriptor_1` — the layout used by blocks with copy/dispose
+/// helpers. `Option<fn>` is the nullable C function pointer.
 #[repr(C)]
 struct BlockDescriptor {
     reserved: usize,
     size: usize,
     copy: Option<unsafe extern "C" fn(*mut BlockLiteral, *const BlockLiteral)>,
     dispose: Option<unsafe extern "C" fn(*mut BlockLiteral)>,
+}
+
+/// A block literal plus its single capture, a pointer to the [`Env`]. The
+/// runtime copies `size_of::<BlockObj>()` bytes for a heap block, capture
+/// included.
+#[repr(C)]
+struct BlockObj {
+    literal: BlockLiteral,
+    env: *mut Env,
+}
+
+/// The captured environment: a reference count, the boxed closure as an
+/// opaque pointer, and the function that drops it.
+struct Env {
+    /// Owners: the stack block, plus every `Block_copy` of it.
+    refs: AtomicUsize,
+    /// A `Box<F>`, for whatever `F` the block was created with.
+    closure: *mut c_void,
+    /// Drops `closure` (instantiated for that same `F`).
+    free: unsafe extern "C" fn(*mut c_void),
 }
 
 unsafe extern "C" {
@@ -58,239 +100,306 @@ unsafe extern "C" {
     fn _Block_release(block: *const c_void);
 }
 
-/// A stack block whose single captured field is a `*mut F` (boxed closure).
-/// The runtime sees `BlockLiteral` (32 bytes) followed by the capture, so
-/// `invoke`/`copy`/`dispose` recover the environment by casting the block
-/// pointer to this type.
-#[repr(C)]
-struct BlockObj<F> {
-    literal: BlockLiteral,
-    env: *mut F,
+/// Give up one reference to `env`, dropping the closure with the last one.
+///
+/// # Safety
+/// `env` must come from [`block_type`] and the caller must own a reference
+/// to it.
+unsafe fn release_env(env: *mut Env) {
+    if !env.is_null() && (*env).refs.fetch_sub(1, Ordering::Release) == 1 {
+        // Pair with the release above: the drop below must observe every
+        // write made by the other owners.
+        fence(Ordering::Acquire);
+        let env = Box::from_raw(env);
+        (env.free)(env.closure);
+        drop(env);
+    }
 }
 
-// ---------------------------------------------------------------------------
-// Block0 — `void (^)(void)`
-// ---------------------------------------------------------------------------
-
-/// Rust closure typed as an Objective-C `void (^)(void)` block.
-pub struct Block0<F: FnMut() + 'static> {
-    obj: BlockObj<F>,
+/// Copy helper (`copy_helper` in the descriptor): the heap copy takes a
+/// reference of its own to the environment.
+unsafe extern "C" fn copy_helper(dst: *mut BlockLiteral, src: *const BlockLiteral) {
+    let env = (*src.cast::<BlockObj>()).env;
+    (*env).refs.fetch_add(1, Ordering::Relaxed);
+    (*dst.cast::<BlockObj>()).env = env;
 }
 
-unsafe extern "C" fn invoke0<F: FnMut() + 'static>(block: *mut BlockLiteral) {
-    let obj = block as *mut BlockObj<F>;
-    let f = &mut *((*obj).env);
-    f();
+/// Dispose helper (`dispose_helper` in the descriptor), run by the runtime
+/// when a heap copy is released.
+unsafe extern "C" fn dispose_helper(block: *mut BlockLiteral) {
+    release_env((*block.cast::<BlockObj>()).env);
 }
 
-unsafe extern "C" fn copy0<F: FnMut() + 'static>(dst: *mut BlockLiteral, src: *const BlockLiteral) {
-    let src = src as *const BlockObj<F>;
-    let dst = dst as *mut BlockObj<F>;
-    // Move ownership of the boxed closure from the stack block to the heap copy.
-    (*dst).env = (*src).env;
-}
+/// The one descriptor every block of this module points at. It holds no
+/// per-closure information, so it can be a static instead of being leaked
+/// per block.
+static DESCRIPTOR: BlockDescriptor = BlockDescriptor {
+    reserved: 0,
+    size: size_of::<BlockObj>(),
+    copy: Some(copy_helper),
+    dispose: Some(dispose_helper),
+};
 
-unsafe extern "C" fn dispose0<F: FnMut() + 'static>(block: *mut BlockLiteral) {
-    let obj = block as *mut BlockObj<F>;
-    drop(Box::from_raw((*obj).env));
-}
+/// Defines a block type whose closure takes `($($arg),*)`.
+///
+/// `$invoke` calls the closure (it is the literal's `invoke` field, which is
+/// why it is instantiated for the closure's type) and `$free` drops it.
+macro_rules! block_type {
+    (
+        $(#[$m:meta])*
+        $name:ident, ($($arg:ident: $ty:ty),*), $invoke:ident, $free:ident
+    ) => {
+        $(#[$m])*
+        ///
+        /// Dropping the value releases its reference to the closure; see
+        /// the module docs for how copies share it.
+        #[repr(C)]
+        pub struct $name<F: FnMut($($ty),*) + 'static> {
+            obj: BlockObj,
+            /// This value owns the closure, and that is what the `Drop` impl
+            /// releases; the field is what tells the type system so.
+            closure: PhantomData<Box<F>>,
+        }
 
-// NOTE: statics inside generic functions cannot reference the generic
-// parameter, so each block creation leaks one 32-byte descriptor — fine for
-// handler registrations (rare), and it keeps `copy`/`dispose` monomorphized.
-fn block_descriptor0<F: FnMut() + 'static>() -> &'static BlockDescriptor {
-    Box::leak(Box::new(BlockDescriptor {
-        reserved: 0,
-        size: std::mem::size_of::<BlockObj<F>>(),
-        copy: Some(copy0::<F>),
-        dispose: Some(dispose0::<F>),
-    }))
-}
+        /// The literal's `invoke` entry point: calls the closure.
+        unsafe extern "C" fn $invoke<F: FnMut($($ty),*) + 'static>(
+            block: *mut BlockLiteral,
+            $($arg: $ty,)*
+        ) {
+            let closure = (*(*block.cast::<BlockObj>()).env).closure as *mut F;
+            (&mut *closure)($($arg,)*);
+        }
 
-impl<F: FnMut() + 'static> Block0<F> {
-    pub fn new(f: F) -> Self {
-        let env = Box::into_raw(Box::new(f));
-        unsafe {
-            Block0 {
-                obj: BlockObj {
-                    literal: BlockLiteral {
-                        isa: std::ptr::addr_of!(_NSConcreteStackBlock),
-                        flags: BLOCK_HAS_COPY_DISPOSE | BLOCK_HAS_DESCRIPTOR,
-                        reserved: 0,
-                        invoke: std::mem::transmute::<
-                            unsafe extern "C" fn(*mut BlockLiteral),
-                            *const c_void,
-                        >(invoke0::<F>),
-                        descriptor: block_descriptor0::<F>(),
+        /// [`Env::free`] for `F`: drops the boxed closure.
+        unsafe extern "C" fn $free<F>(closure: *mut c_void) {
+            drop(Box::from_raw(closure as *mut F));
+        }
+
+        impl<F: FnMut($($ty),*) + 'static> $name<F> {
+            /// Capture `f` in a new stack block.
+            pub fn new(f: F) -> Self {
+                let env = Box::into_raw(Box::new(Env {
+                    refs: AtomicUsize::new(1),
+                    closure: Box::into_raw(Box::new(f)) as *mut c_void,
+                    free: $free::<F>,
+                }));
+                $name {
+                    obj: BlockObj {
+                        literal: BlockLiteral {
+                            isa: std::ptr::addr_of!(_NSConcreteStackBlock),
+                            flags: BLOCK_HAS_COPY_DISPOSE | BLOCK_HAS_DESCRIPTOR,
+                            reserved: 0,
+                            invoke: $invoke::<F> as *const c_void,
+                            descriptor: std::ptr::addr_of!(DESCRIPTOR),
+                        },
+                        env,
                     },
-                    env,
-                },
+                    closure: PhantomData,
+                }
+            }
+
+            /// The block, for passing to an Objective-C API that expects a
+            /// block of this arity.
+            ///
+            /// The pointer is valid while `self` lives: the callee must
+            /// either only call it or copy it (`Block_copy`).
+            pub fn as_raw(&self) -> Raw {
+                std::ptr::addr_of!(self.obj) as Raw
+            }
+
+            /// `Block_copy` the block and return the heap copy.
+            ///
+            /// # Safety
+            /// The caller must release the copy with [`block_release`]
+            /// exactly once.
+            pub unsafe fn into_heap_copy(self) -> Raw {
+                // # Safety
+                // `self.obj` is a live block literal for the duration of
+                // the call; dropping `self` below then leaves the copy as
+                // the remaining owner of the closure.
+                let heap = unsafe { _Block_copy(self.as_raw()) };
+                heap
             }
         }
-    }
 
-    /// Pass to an Objective-C API expecting a block.
-    pub fn as_raw(&self) -> Raw {
-        &self.obj as *const BlockObj<F> as Raw
-    }
-
-    /// Explicitly `Block_copy` this block; returns a heap block the caller
-    /// must eventually release with [`block_release`].
-    pub fn into_heap_copy(self) -> Raw {
-        let raw = self.as_raw();
-        std::mem::forget(self);
-        unsafe { _Block_copy(raw) }
-    }
-}
-
-// ---------------------------------------------------------------------------
-// Block1 — `void (^)(id arg)`
-// ---------------------------------------------------------------------------
-
-/// Rust closure typed as an Objective-C `void (^)(id)` block.
-pub struct Block1<F: FnMut(Raw) + 'static> {
-    obj: BlockObj<F>,
-}
-
-unsafe extern "C" fn invoke1<F: FnMut(Raw) + 'static>(block: *mut BlockLiteral, a1: Raw) {
-    let obj = block as *mut BlockObj<F>;
-    let f = &mut *((*obj).env);
-    f(a1);
-}
-
-unsafe extern "C" fn copy1<F: FnMut(Raw) + 'static>(
-    dst: *mut BlockLiteral,
-    src: *const BlockLiteral,
-) {
-    let src = src as *const BlockObj<F>;
-    let dst = dst as *mut BlockObj<F>;
-    (*dst).env = (*src).env;
-}
-
-unsafe extern "C" fn dispose1<F: FnMut(Raw) + 'static>(block: *mut BlockLiteral) {
-    let obj = block as *mut BlockObj<F>;
-    drop(Box::from_raw((*obj).env));
-}
-
-fn block_descriptor1<F: FnMut(Raw) + 'static>() -> &'static BlockDescriptor {
-    Box::leak(Box::new(BlockDescriptor {
-        reserved: 0,
-        size: std::mem::size_of::<BlockObj<F>>(),
-        copy: Some(copy1::<F>),
-        dispose: Some(dispose1::<F>),
-    }))
-}
-
-impl<F: FnMut(Raw) + 'static> Block1<F> {
-    pub fn new(f: F) -> Self {
-        let env = Box::into_raw(Box::new(f));
-        unsafe {
-            Block1 {
-                obj: BlockObj {
-                    literal: BlockLiteral {
-                        isa: std::ptr::addr_of!(_NSConcreteStackBlock),
-                        flags: BLOCK_HAS_COPY_DISPOSE | BLOCK_HAS_DESCRIPTOR,
-                        reserved: 0,
-                        invoke: std::mem::transmute::<
-                            unsafe extern "C" fn(*mut BlockLiteral, Raw),
-                            *const c_void,
-                        >(invoke1::<F>),
-                        descriptor: block_descriptor1::<F>(),
-                    },
-                    env,
-                },
+        impl<F: FnMut($($ty),*) + 'static> Drop for $name<F> {
+            fn drop(&mut self) {
+                // # Safety
+                // `self` owns one reference (see `new`).
+                unsafe { release_env(self.obj.env) }
             }
         }
-    }
-
-    pub fn as_raw(&self) -> Raw {
-        &self.obj as *const BlockObj<F> as Raw
-    }
-
-    pub fn into_heap_copy(self) -> Raw {
-        let raw = self.as_raw();
-        std::mem::forget(self);
-        unsafe { _Block_copy(raw) }
-    }
+    };
 }
 
-// ---------------------------------------------------------------------------
-// Block2 — `void (^)(id, id)`
-// ---------------------------------------------------------------------------
+block_type!(
+    /// Rust closure typed as an Objective-C `void (^)(void)` block.
+    Block0,
+    (),
+    invoke0,
+    free0
+);
 
-/// Rust closure typed as an Objective-C `void (^)(id, id)` block.
-pub struct Block2<F: FnMut(Raw, Raw) + 'static> {
-    obj: BlockObj<F>,
-}
+block_type!(
+    /// Rust closure typed as an Objective-C `void (^)(id)` block.
+    Block1,
+    (a1: Raw),
+    invoke1,
+    free1
+);
 
-unsafe extern "C" fn invoke2<F: FnMut(Raw, Raw) + 'static>(
-    block: *mut BlockLiteral,
-    a1: Raw,
-    a2: Raw,
-) {
-    let obj = block as *mut BlockObj<F>;
-    let f = &mut *((*obj).env);
-    f(a1, a2);
-}
+block_type!(
+    /// Rust closure typed as an Objective-C `void (^)(id, id)` block.
+    Block2,
+    (a1: Raw, a2: Raw),
+    invoke2,
+    free2
+);
 
-unsafe extern "C" fn copy2<F: FnMut(Raw, Raw) + 'static>(
-    dst: *mut BlockLiteral,
-    src: *const BlockLiteral,
-) {
-    let src = src as *const BlockObj<F>;
-    let dst = dst as *mut BlockObj<F>;
-    (*dst).env = (*src).env;
-}
-
-unsafe extern "C" fn dispose2<F: FnMut(Raw, Raw) + 'static>(block: *mut BlockLiteral) {
-    let obj = block as *mut BlockObj<F>;
-    drop(Box::from_raw((*obj).env));
-}
-
-fn block_descriptor2<F: FnMut(Raw, Raw) + 'static>() -> &'static BlockDescriptor {
-    Box::leak(Box::new(BlockDescriptor {
-        reserved: 0,
-        size: std::mem::size_of::<BlockObj<F>>(),
-        copy: Some(copy2::<F>),
-        dispose: Some(dispose2::<F>),
-    }))
-}
-
-impl<F: FnMut(Raw, Raw) + 'static> Block2<F> {
-    pub fn new(f: F) -> Self {
-        let env = Box::into_raw(Box::new(f));
-        unsafe {
-            Block2 {
-                obj: BlockObj {
-                    literal: BlockLiteral {
-                        isa: std::ptr::addr_of!(_NSConcreteStackBlock),
-                        flags: BLOCK_HAS_COPY_DISPOSE | BLOCK_HAS_DESCRIPTOR,
-                        reserved: 0,
-                        invoke: std::mem::transmute::<
-                            unsafe extern "C" fn(*mut BlockLiteral, Raw, Raw),
-                            *const c_void,
-                        >(invoke2::<F>),
-                        descriptor: block_descriptor2::<F>(),
-                    },
-                    env,
-                },
-            }
-        }
-    }
-
-    pub fn as_raw(&self) -> Raw {
-        &self.obj as *const BlockObj<F> as Raw
-    }
-
-    pub fn into_heap_copy(self) -> Raw {
-        let raw = self.as_raw();
-        std::mem::forget(self);
-        unsafe { _Block_copy(raw) }
-    }
-}
-
-/// Release a block returned by [`Block0::into_heap_copy`] /
-/// [`Block1::into_heap_copy`] / [`Block2::into_heap_copy`] (`_Block_release`).
-pub fn block_release(block: Raw) {
+/// Release a heap block obtained from `into_heap_copy` (`_Block_release`).
+///
+/// # Safety
+/// `block` must be a heap block that the caller owns a reference to, and it
+/// must not be used again after this call.
+pub unsafe fn block_release(block: Raw) {
     unsafe { _Block_release(block) }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering::SeqCst},
+    };
+
+    /// Counts how many times it is dropped; captured by the closures.
+    struct OnDrop(Arc<AtomicUsize>);
+
+    impl Drop for OnDrop {
+        fn drop(&mut self) {
+            self.0.fetch_add(1, SeqCst);
+        }
+    }
+
+    /// Call a block the way the runtime does: through its `invoke` field.
+    ///
+    /// # Safety
+    /// `block` must be a live block of this arity.
+    unsafe fn call1(block: Raw) {
+        let literal = unsafe { &*(block as *const BlockLiteral) };
+        let invoke = unsafe {
+            std::mem::transmute::<*const c_void, unsafe extern "C" fn(*mut BlockLiteral, Raw)>(
+                literal.invoke,
+            )
+        };
+        unsafe { invoke(block as *mut BlockLiteral, std::ptr::null_mut()) };
+    }
+
+    unsafe fn call0(block: Raw) {
+        let literal = unsafe { &*(block as *const BlockLiteral) };
+        let invoke = unsafe {
+            std::mem::transmute::<*const c_void, unsafe extern "C" fn(*mut BlockLiteral)>(
+                literal.invoke,
+            )
+        };
+        unsafe { invoke(block as *mut BlockLiteral) };
+    }
+
+    unsafe fn call2(block: Raw, a1: Raw, a2: Raw) {
+        let literal = unsafe { &*(block as *const BlockLiteral) };
+        let invoke = unsafe {
+            std::mem::transmute::<*const c_void, unsafe extern "C" fn(*mut BlockLiteral, Raw, Raw)>(
+                literal.invoke,
+            )
+        };
+        unsafe { invoke(block as *mut BlockLiteral, a1, a2) };
+    }
+
+    #[test]
+    fn stack_block_calls_its_closure_and_frees_it() {
+        let (hits, drops) = (Arc::new(AtomicUsize::new(0)), Arc::new(AtomicUsize::new(0)));
+        let block = {
+            let (hits, guard) = (hits.clone(), OnDrop(drops.clone()));
+            Block1::new(move |_arg| {
+                let _ = &guard;
+                hits.fetch_add(1, SeqCst);
+            })
+        };
+        unsafe { call1(block.as_raw()) };
+        unsafe { call1(block.as_raw()) };
+        assert_eq!(hits.load(SeqCst), 2);
+        assert_eq!(
+            drops.load(SeqCst),
+            0,
+            "the closure lives while the block does"
+        );
+
+        drop(block);
+        assert_eq!(
+            drops.load(SeqCst),
+            1,
+            "an uncopied block must not leak its closure"
+        );
+    }
+
+    #[test]
+    fn every_copy_owns_the_closure_and_it_is_freed_once() {
+        let (hits, drops) = (Arc::new(AtomicUsize::new(0)), Arc::new(AtomicUsize::new(0)));
+        let (heap_a, heap_b) = {
+            let (hits, guard) = (hits.clone(), OnDrop(drops.clone()));
+            let block = Block1::new(move |_arg| {
+                let _ = &guard;
+                hits.fetch_add(1, SeqCst);
+            });
+            // Copying one stack block twice is what passing it to two
+            // escaping APIs does.
+            let heap_a = unsafe { _Block_copy(block.as_raw()) };
+            let heap_b = unsafe { _Block_copy(block.as_raw()) };
+            (heap_a, heap_b)
+        };
+        assert_eq!(
+            drops.load(SeqCst),
+            0,
+            "two heap copies still own the closure"
+        );
+
+        // Each copy is a working block in its own right.
+        unsafe { call1(heap_a) };
+        unsafe { call1(heap_b) };
+        assert_eq!(hits.load(SeqCst), 2);
+
+        unsafe { block_release(heap_a) };
+        assert_eq!(drops.load(SeqCst), 0, "one copy is still alive");
+        unsafe { block_release(heap_b) };
+        assert_eq!(
+            drops.load(SeqCst),
+            1,
+            "the last owner frees the closure exactly once"
+        );
+    }
+
+    #[test]
+    fn arities_pass_their_arguments() {
+        let hits = Arc::new(AtomicUsize::new(0));
+        let b0 = {
+            let hits = hits.clone();
+            Block0::new(move || {
+                hits.fetch_add(1, SeqCst);
+            })
+        };
+        unsafe { call0(b0.as_raw()) };
+        assert_eq!(hits.load(SeqCst), 1);
+
+        // The arguments are kept as `usize`: raw pointers are not `Send`,
+        // and the `Arc` has to be.
+        let seen = Arc::new(std::sync::Mutex::new(Vec::<(usize, usize)>::new()));
+        let b2 = {
+            let seen = seen.clone();
+            Block2::new(move |a1, a2| seen.lock().unwrap().push((a1 as usize, a2 as usize)))
+        };
+        let (x, y) = (0x1234usize, 0x5678usize);
+        unsafe { call2(b2.as_raw(), x as Raw, y as Raw) };
+        assert_eq!(*seen.lock().unwrap(), vec![(x, y)]);
+    }
 }

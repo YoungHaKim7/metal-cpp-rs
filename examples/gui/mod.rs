@@ -494,14 +494,14 @@ impl Frame {
     /// Height of one glyph pixel, in drawing units, that `s` should be
     /// drawn with: `size` rounded to whole device pixels (bitmap glyphs
     /// stay crisp at any backing scale; never below one device pixel), then
-    /// stepped down pixel by pixel while `s` would be wider than the canvas
-    /// — a long caption shrinks instead of being cut off at both ends,
-    /// which matters because rounding a half-pixel size up can make a line
-    /// a third wider than it was laid out to be.
-    fn fitted_size(&self, size: f32, s: &str) -> f32 {
+    /// stepped down pixel by pixel while `s` would be wider than `avail` —
+    /// a long caption shrinks instead of being cut off, which matters
+    /// because rounding a half-pixel size up can make a line a third wider
+    /// than it was laid out to be.
+    fn fitted_size(&self, size: f32, s: &str, avail: f32) -> f32 {
         let k = self.px_per_unit;
         let mut px = (size * k).round().max(1.0);
-        while px > 1.0 && font::measure(px / k, s) > self.width {
+        while px > 1.0 && font::measure(px / k, s) > avail {
             px -= 1.0;
         }
         px / k
@@ -524,17 +524,14 @@ impl Frame {
         1.5 / self.px_per_unit
     }
 
-    /// Append a filled `w`×`h` quad (two triangles, six vertices) to
+    /// Append a filled `(x, y, w, h)` quad (two triangles, six vertices) to
     /// `verts`, converting drawing units to canvas units. An extent smaller
     /// than `min` is raised to it, keeping its sign (0 stays 0).
     fn quad(
         verts: &mut Vec<Vertex>,
         z: f32,
         min: f32,
-        x: f32,
-        y: f32,
-        w: f32,
-        h: f32,
+        (x, y, w, h): (f32, f32, f32, f32),
         color: Color,
     ) {
         let floor = |v: f32| {
@@ -564,7 +561,7 @@ impl Frame {
     /// Add a filled rectangle, at least [`Frame::min_stroke`] thick.
     pub fn rect(&mut self, x: f32, y: f32, w: f32, h: f32, color: Color) {
         let (z, min) = (self.zoom, self.min_stroke());
-        Self::quad(&mut self.verts, z, min, x, y, w, h, color);
+        Self::quad(&mut self.verts, z, min, (x, y, w, h), color);
     }
 
     /// Add a rectangle outline `border` drawing units thick.
@@ -661,10 +658,13 @@ impl Frame {
     }
 
     /// Draw a line of 5x7 bitmap text, top-left anchored, `size` = height
-    /// of one glyph pixel in drawing units (see `fitted_size`). Text is
-    /// drawn after every custom shader pass, so it always sits on top.
+    /// of one glyph pixel in drawing units (see `fitted_size`). The line
+    /// never runs past the right edge of the canvas: it is shrunk to the
+    /// room it has from `x` (see `fitted_size`). Text is drawn after every
+    /// custom shader pass, so it always sits on top.
     pub fn text(&mut self, x: f32, y: f32, size: f32, s: &str, color: Color) {
-        let (size, z) = (self.fitted_size(size, s), self.zoom);
+        let size = self.fitted_size(size, s, (self.width - x).max(0.0));
+        let z = self.zoom;
         let (mut cx, y) = (self.snap(x), self.snap(y));
         for ch in s.chars() {
             let rows = font::glyph_rows(ch);
@@ -687,10 +687,12 @@ impl Frame {
                         &mut self.text_verts,
                         z,
                         0.0,
-                        cx + start as f32 * size,
-                        y + row as f32 * size,
-                        (col - start) as f32 * size,
-                        size,
+                        (
+                            cx + start as f32 * size,
+                            y + row as f32 * size,
+                            (col - start) as f32 * size,
+                            size,
+                        ),
                         color,
                     );
                 }
@@ -701,13 +703,29 @@ impl Frame {
 
     /// Draw bitmap text centered horizontally at `cx`.
     pub fn text_center(&mut self, cx: f32, y: f32, size: f32, s: &str, color: Color) {
-        let w = font::measure(self.fitted_size(size, s), s);
+        let w = font::measure(self.fitted_size(size, s, self.width), s);
+        self.text(cx - w * 0.5, y, size, s, color);
+    }
+
+    /// Like [`Frame::text_center`], but the line is shrunk to fit within
+    /// `max_w` drawing units — for a label inside a button, where spilling
+    /// over the neighbouring label is worse than a smaller size.
+    pub fn text_center_in(
+        &mut self,
+        cx: f32,
+        y: f32,
+        max_w: f32,
+        size: f32,
+        s: &str,
+        color: Color,
+    ) {
+        let w = font::measure(self.fitted_size(size, s, max_w), s);
         self.text(cx - w * 0.5, y, size, s, color);
     }
 
     /// Width of `s` rendered at `size` (for layout math).
     pub fn text_width(&self, size: f32, s: &str) -> f32 {
-        font::measure(self.fitted_size(size, s), s)
+        font::measure(self.fitted_size(size, s, self.width), s)
     }
 
     /// Draw triangles with a custom pipeline (see the module docs for the
@@ -730,7 +748,7 @@ impl Frame {
                 .iter()
                 .map(|v| Vertex::new(v.x * z, v.y * z, Color::rgba(v.r, v.g, v.b, v.a))),
         );
-        let uniform_offset_bytes = self.customs.len() as usize * UNIFORM_CHUNK_FLOATS * 4;
+        let uniform_offset_bytes = self.customs.len() * UNIFORM_CHUNK_FLOATS * 4;
         if (uniform_offset_bytes as u64 + UNIFORM_CHUNK_FLOATS as u64 * 4) > UNIFORM_BUFFER_BYTES {
             self.verts.truncate(first as usize);
             return;

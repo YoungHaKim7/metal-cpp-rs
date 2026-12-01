@@ -24,9 +24,9 @@ impl Board {
             cells: [[0; N]; N],
             rng: gui::Rng::from_entropy(),
         };
-        for y in 0..N {
-            for x in 0..N {
-                board.cells[y][x] = ((x + y) % 2) as u8;
+        for (y, row) in board.cells.iter_mut().enumerate() {
+            for (x, cell) in row.iter_mut().enumerate() {
+                *cell = ((x + y) % 2) as u8;
             }
         }
         board

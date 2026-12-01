@@ -65,11 +65,10 @@ impl Flock {
             let (mut ax, mut ay) = (0.0f32, 0.0f32);
             let (mut cx, mut cy) = (0.0f32, 0.0f32);
             let mut n = 0usize;
-            for j in 0..self.boids.len() {
+            for (j, o) in self.boids.iter().enumerate() {
                 if j == i {
                     continue;
                 }
-                let o = &self.boids[j];
                 let dx = o.x - px;
                 let dy = o.y - py;
                 let d2 = dx * dx + dy * dy;

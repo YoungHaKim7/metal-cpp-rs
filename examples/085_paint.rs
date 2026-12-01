@@ -243,17 +243,21 @@ fn main() {
             },
             paint.eraser,
         );
-        f.text_center(
+        // The labels are wider than the buttons at some glyph sizes: fit
+        // them to the button instead of letting them run into each other.
+        f.text_center_in(
             eraser_btn.x + eraser_btn.w * 0.5,
             eraser_btn.y + eraser_btn.h * 0.5 - 3.5 * 2.5 * s,
+            eraser_btn.w - 6.0 * s,
             2.5 * s,
             "ERASER",
             gui::Color::WHITE,
         );
         clear_btn.draw(f, gui::Color::rgb(0.55, 0.22, 0.24), false);
-        f.text_center(
+        f.text_center_in(
             clear_btn.x + clear_btn.w * 0.5,
             clear_btn.y + clear_btn.h * 0.5 - 3.5 * 2.5 * s,
+            clear_btn.w - 6.0 * s,
             2.5 * s,
             "CLEAR",
             gui::Color::WHITE,

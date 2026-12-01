@@ -42,12 +42,10 @@ impl Truchet {
 /// `ring_segments` builds per segment, restricted to an arc.
 fn arc_band(
     f: &mut gui::Frame,
-    cx: f32,
-    cy: f32,
+    (cx, cy): (f32, f32),
     r_out: f32,
     r_in: f32,
-    a0: f32,
-    a1: f32,
+    (a0, a1): (f32, f32),
     color: gui::Color,
 ) {
     for i in 0..ARC_SEGMENTS {
@@ -102,16 +100,30 @@ fn main() {
                 let ink = gui::Color::hsv(hue, 0.75, 0.95);
                 match truchet.tiles.get(&(col, row)).copied().unwrap_or(0) {
                     0 => {
-                        arc_band(f, x, y, r_out, r_in, 0.0, FRAC_PI_2, ink);
-                        arc_band(f, x + TILE, y + TILE, r_out, r_in, PI, PI + FRAC_PI_2, ink);
+                        arc_band(f, (x, y), r_out, r_in, (0.0, FRAC_PI_2), ink);
+                        arc_band(
+                            f,
+                            (x + TILE, y + TILE),
+                            r_out,
+                            r_in,
+                            (PI, PI + FRAC_PI_2),
+                            ink,
+                        );
                     }
                     _ => {
-                        arc_band(f, x + TILE, y, r_out, r_in, FRAC_PI_2, PI, ink);
-                        arc_band(f, x, y + TILE, r_out, r_in, PI + FRAC_PI_2, TAU, ink);
+                        arc_band(f, (x + TILE, y), r_out, r_in, (FRAC_PI_2, PI), ink);
+                        arc_band(f, (x, y + TILE), r_out, r_in, (PI + FRAC_PI_2, TAU), ink);
                     }
                 }
             }
         }
+
+        // Caption strips, like the fullscreen shader examples keep: the
+        // tile wall reaches every edge and would otherwise sit under the
+        // text.
+        let band = gui::Color::rgba(0.05, 0.05, 0.07, 0.82);
+        f.rect(0.0, 0.0, f.width, 42.0, band);
+        f.rect(0.0, f.height - 46.0, f.width, 46.0, band);
 
         f.text(16.0, 10.0, 3.0, "TRUCHET TILES", gui::Color::WHITE);
         f.text(

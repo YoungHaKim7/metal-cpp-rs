@@ -126,8 +126,8 @@ fn main() {
                 gui::Color::rgb(0.55, 0.95, 1.0),
                 fade,
             );
-            for x in 0..COLS {
-                if cells[x] == 1 {
+            for (x, &live) in cells.iter().enumerate() {
+                if live == 1 {
                     f.rect(
                         bx + x as f32 * cell,
                         by + row as f32 * cell,

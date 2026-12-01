@@ -16,7 +16,7 @@ use std::f32::consts::PI;
 mod gui;
 
 const SIDES: [f32; 8] = [1.0, 1.0, 2.0, 3.0, 5.0, 8.0, 13.0, 21.0];
-const GOLDEN_ANGLE: f32 = 2.39996323;
+const GOLDEN_ANGLE: f32 = 2.399_963_1;
 const BG: gui::Color = gui::Color::rgb(0.04, 0.04, 0.08);
 
 fn main() {

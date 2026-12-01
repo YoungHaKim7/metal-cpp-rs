@@ -96,19 +96,13 @@ fn main() {
             let base = horizon - 60.0 + 50.0 * depth;
             let freq = 0.011 + 0.004 * (1.0 - depth);
             let seed = layer as i64 * 7919 + 13;
-            for c in 0..COLUMNS {
+            for (c, column) in columns.iter_mut().enumerate() {
                 let ridge = ridge_fbm((c as f32 + scroll) * freq, seed);
-                columns[c] = base - ridge * amp;
+                *column = base - ridge * amp;
             }
             let ink = gui::Color::lerp(silhouette, haze, 0.85 * (1.0 - depth));
-            for c in 0..COLUMNS {
-                f.rect(
-                    c as f32 * colw,
-                    columns[c],
-                    colw + 1.0,
-                    bot - columns[c],
-                    ink,
-                );
+            for (c, &height) in columns.iter().enumerate() {
+                f.rect(c as f32 * colw, height, colw + 1.0, bot - height, ink);
             }
         }
 

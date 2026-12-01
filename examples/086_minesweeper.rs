@@ -95,10 +95,10 @@ impl Game {
                         if dx == 0 && dy == 0 {
                             continue;
                         }
-                        if let Some(j) = self.idx(x + dx, y + dy) {
-                            if self.cells[j].mine {
-                                n += 1;
-                            }
+                        if let Some(j) = self.idx(x + dx, y + dy)
+                            && self.cells[j].mine
+                        {
+                            n += 1;
                         }
                     }
                 }

@@ -69,7 +69,8 @@ fn main() {
             let x = 50.0 + pond.rng.f32() * (f.width - 100.0);
             let y = 50.0 + pond.rng.f32() * (f.height - 100.0);
             pond.drop(x, y, f.time);
-            pond.ambient = 2.6;
+            // Shorter than a ring's life, so the pond always has rings on it.
+            pond.ambient = 1.5;
         }
         pond.rings.retain(|r| f.time - r.birth < LIFE);
 

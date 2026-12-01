@@ -2,7 +2,7 @@
 //! caret, ENTER breaks lines, BACKSPACE deletes, arrows move the caret
 //! (clamped per line), and the buffer is capped at 120 lines of 80 chars.
 //! The caret blinks; a status line shows LINE/COL and the character count.
-//! `C` clears the buffer (ignored while Ctrl is held).
+//! `Ctrl+C` clears the buffer (the bare `C` types a "c").
 
 #[path = "gui/mod.rs"]
 mod gui;
@@ -130,7 +130,8 @@ fn main() {
 
         // ------------------------------------------------------------- layout
         let margin = 24.0 * s;
-        let status_h = 40.0 * s;
+        // Room for a status bar (44*s) and, under it, the hint line.
+        let status_h = 88.0 * s;
         let font_size = 2.0 * s;
         // font::LINE (9) in units of glyph size.
         let line_h = 9.0 * font_size;
@@ -161,7 +162,9 @@ fn main() {
         if f.input.key_pressed(gui::key::DOWN) {
             editor.move_caret(0, 1);
         }
-        if f.input.key_pressed(gui::key::C) && !f.input.ctrl() {
+        // Clear needs the Control modifier: bound to the bare key, typing
+        // the letter "c" wiped the whole document.
+        if f.input.ctrl() && f.input.key_pressed(gui::key::C) {
             editor.lines = vec![String::new()];
             editor.row = 0;
             editor.col = 0;
@@ -221,11 +224,12 @@ fn main() {
 
         // ------------------------------------------------------------- status
         let status_y = f.height - status_h;
+        let status_font = 2.0 * s; // 7 glyph pixels tall
         f.rect(
             margin,
             status_y,
             f.width - 2.0 * margin,
-            status_h - 8.0 * s,
+            44.0 * s,
             gui::Color::rgb(0.16, 0.16, 0.21),
         );
         let status = format!(
@@ -238,25 +242,25 @@ fn main() {
         );
         f.text(
             margin + 10.0 * s,
-            status_y + 12.0 * s,
-            2.5 * s,
+            status_y + 8.0 * s,
+            status_font,
             &status,
             gui::Color::rgb(0.7, 0.72, 0.8),
         );
         let caps = format!("CAP {} COLS", MAX_COLS);
         f.text(
-            f.width - margin - f.text_width(2.5 * s, &caps) - 10.0 * s,
-            status_y + 12.0 * s,
-            2.5 * s,
+            f.width - margin - f.text_width(status_font, &caps) - 10.0 * s,
+            status_y + 8.0 * s,
+            status_font,
             &caps,
             gui::Color::GRAY,
         );
 
         f.text(
             margin,
-            f.height - 16.0 * s,
-            2.0 * s,
-            "TYPE INSERTS - ENTER NEW LINE - BKSP DELETE - ARROWS - C CLEARS",
+            status_y + 56.0 * s,
+            status_font,
+            "TYPE INSERTS - ENTER NEW LINE - BKSP DELETE - ARROWS MOVE - CTRL+C CLEARS",
             gui::Color::GRAY,
         );
     });

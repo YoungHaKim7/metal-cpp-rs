@@ -88,8 +88,11 @@ fn main() {
         let margin = 40.0 * s;
         let (vy, vm) = view;
         let title = format!("{} {}", MONTHS[(vm - 1) as usize], vy);
-        let size = 7.0 * s;
-        f.text_center(f.width * 0.5, 26.0 * s, size, &title, gui::Color::WHITE);
+        // `size` is the height of one glyph pixel; the title is seven of
+        // them tall, which is what the lines below it are placed from.
+        let size = 5.0 * s;
+        let title_y = 20.0 * s;
+        f.text_center(f.width * 0.5, title_y, size, &title, gui::Color::WHITE);
         let today_label = format!(
             "TODAY: {} {:02} {} {}",
             ty,
@@ -99,16 +102,16 @@ fn main() {
         );
         f.text_center(
             f.width * 0.5,
-            26.0 * s + size + 12.0 * s,
+            title_y + 7.0 * size + 6.0 * s,
             2.5 * s,
             &today_label,
             gui::Color::GRAY,
         );
 
-        // Arrows beside the title.
+        // Arrows beside the title, centred on its height.
         let arrow_w = 34.0 * s;
         let arrow_h = 34.0 * s;
-        let ay = 22.0 * s;
+        let ay = title_y + (7.0 * size - arrow_h) * 0.5;
         let left_rect = (
             f.width * 0.5 - f.text_width(size, &title) * 0.5 - arrow_w - 24.0 * s,
             ay,

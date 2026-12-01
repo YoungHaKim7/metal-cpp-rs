@@ -56,7 +56,7 @@ fn probe(device: &Strong<MTLDevice>) -> GpuReport {
         GpuReport {
             name,
             unified_memory: device.hasUnifiedMemory(),
-            max_buffer_gb: gb(device.maxBufferLength() as u64),
+            max_buffer_gb: gb(device.maxBufferLength()),
             working_set_gb: gb(device.recommendedMaxWorkingSetSize()),
             registry_id: device.registryID(),
             low_power: device.isLowPower(),
