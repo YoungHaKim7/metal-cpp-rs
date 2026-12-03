@@ -56,3 +56,17 @@ check-each:
     echo "================================"
 
     test "$failed" -eq 0
+
+# rustup component add --toolchain nightly-aarch64-apple-darwin miri (install)
+miri:
+    cargo miri test
+
+# nightly setting(faster compilation)
+n:
+    rm -rf .cargo rust-toolchain.toml
+    mkdir -p .cargo
+    echo "[toolchain]" > rust-toolchain.toml
+    echo "channel = \"nightly\"" >> rust-toolchain.toml
+    echo "components = [\"rustfmt\", \"rust-src\"]" >> rust-toolchain.toml
+    echo "[build]" > .cargo/config.toml
+    echo "rustflags = [\"-Z\", \"threads=8\"]" >> .cargo/config.toml
