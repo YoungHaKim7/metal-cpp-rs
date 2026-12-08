@@ -286,6 +286,8 @@ definitions), `Foundation/NSPrivate.hpp` (195), `QuartzCore/CAPrivate.hpp`
 `LICENSE.txt` in the upstream repository.
 
 # 외국 사람이 만든 안정적 버젼Metal-Rust
+- Safe Rust bindings for Apple's Metal framework
+  - https://github.com/doom-fish/apple-metal-rs
 - safe rust code
   - https://github.com/gamesir-labs/Metal-Rust
 
