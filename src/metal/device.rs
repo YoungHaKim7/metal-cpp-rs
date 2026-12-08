@@ -501,33 +501,31 @@ impl MTLDevice {
         ))
     }
 
-    /// `-newBufferWithBytesNoCopy:length:options:deallocator:` with a nil
-    /// deallocator block.
+    /// `-newBufferWithBytesNoCopy:length:options:deallocator:` — `deallocator`
+    /// is an optional Objective-C block pointer (`void (^)(void *, NSUInteger)`)
+    /// or null for no deallocator.
     ///
     /// # Safety
     /// Calls into the Objective-C runtime. The memory must stay valid and
-    /// page-aligned for the lifetime of the buffer.
+    /// page-aligned for the lifetime of the buffer, and any non-null
+    /// `deallocator` must be a valid Objective-C block pointer.
     pub unsafe fn newBufferWithBytesNoCopy(
         &self,
         pointer: *mut c_void,
         length: NSUInteger,
         options: MTLResourceOptions,
-        alignment: NSUInteger,
+        deallocator: Raw,
     ) -> Strong<MTLBuffer> {
-        Strong::from_transfer(send4::<
-            *mut c_void,
-            NSUInteger,
-            MTLResourceOptions,
-            NSUInteger,
-            Raw,
-        >(
-            self.as_raw(),
-            sel!("newBufferWithBytesNoCopy:length:options:alignment:deallocator:"),
-            pointer,
-            length,
-            options,
-            alignment,
-        ))
+        Strong::from_transfer(
+            send4::<*mut c_void, NSUInteger, MTLResourceOptions, Raw, Raw>(
+                self.as_raw(),
+                sel!("newBufferWithBytesNoCopy:length:options:deallocator:"),
+                pointer,
+                length,
+                options,
+                deallocator,
+            ),
+        )
     }
 
     /// `-newTextureWithDescriptor:`
@@ -603,7 +601,7 @@ impl MTLDevice {
             filepath.as_raw(),
             &mut err,
         );
-        *error = Strong::from_transfer(err);
+        *error = Strong::from_retain(err);
         Strong::from_transfer(lib)
     }
 
@@ -624,7 +622,7 @@ impl MTLDevice {
             data,
             &mut err,
         );
-        *error = Strong::from_transfer(err);
+        *error = Strong::from_retain(err);
         Strong::from_transfer(lib)
     }
 
@@ -646,7 +644,7 @@ impl MTLDevice {
             options.as_raw(),
             &mut err,
         );
-        *error = Strong::from_transfer(err);
+        *error = Strong::from_retain(err);
         Strong::from_transfer(lib)
     }
 
@@ -686,7 +684,7 @@ impl MTLDevice {
             descriptor.as_raw(),
             &mut err,
         );
-        *error = Strong::from_transfer(err);
+        *error = Strong::from_retain(err);
         Strong::from_transfer(pso)
     }
 
@@ -710,7 +708,7 @@ impl MTLDevice {
             reflection,
             &mut err,
         );
-        *error = Strong::from_transfer(err);
+        *error = Strong::from_retain(err);
         Strong::from_transfer(pso)
     }
 
@@ -730,7 +728,7 @@ impl MTLDevice {
             computeFunction.as_raw(),
             &mut err,
         );
-        *error = Strong::from_transfer(err);
+        *error = Strong::from_retain(err);
         Strong::from_transfer(pso)
     }
 
@@ -754,7 +752,7 @@ impl MTLDevice {
             reflection,
             &mut err,
         );
-        *error = Strong::from_transfer(err);
+        *error = Strong::from_retain(err);
         Strong::from_transfer(pso)
     }
 
@@ -843,7 +841,7 @@ impl MTLDevice {
             descriptor.as_raw(),
             &mut err,
         );
-        *error = Strong::from_transfer(err);
+        *error = Strong::from_retain(err);
         Strong::from_transfer(archive)
     }
 }

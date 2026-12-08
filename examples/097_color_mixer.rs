@@ -115,7 +115,7 @@ fn main() {
         let hex_size = 8.0 * s;
         f.text_center(
             preview.0 + preview.2 * 0.5,
-            preview.1 + preview.3 * 0.5 - 3.5 * hex_size,
+            preview.1 + 42.0 * s,
             hex_size,
             &hex,
             text_color,
@@ -123,7 +123,7 @@ fn main() {
         let sub = "MIXED COLOR";
         f.text_center(
             preview.0 + preview.2 * 0.5,
-            preview.1 + preview.3 * 0.5 + hex_size + 14.0 * s,
+            preview.1 + 42.0 * s + 7.0 * hex_size + 16.0 * s,
             2.5 * s,
             sub,
             gui::Color::lerp(text_color, gui::Color::GRAY, 0.4),

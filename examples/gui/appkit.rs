@@ -8,13 +8,10 @@
 #![allow(non_snake_case)]
 #![allow(dead_code)]
 
-use std::ffi::CStr;
-use std::sync::LazyLock;
-
 use metal_cpp_rs::foundation::NSString;
 use metal_cpp_rs::objc_abi::{
-    CFTimeInterval, CGFloat, Class, NSInteger, NSUInteger, Obj, ObjBOOL, Raw, Ref, Sel, Strong,
-    bool_arg, send, send_bool, send_stret, send1, send2, send3, send4, send9, send10,
+    CFTimeInterval, CGFloat, NSInteger, NSUInteger, Obj, ObjBOOL, Raw, Ref, Sel, Strong, bool_arg,
+    objc_class, sel, send, send_bool, send_stret, send1, send2, send3, send4, send9, send10,
 };
 use metal_cpp_rs::quartz_core::CGSize;
 
@@ -92,77 +89,10 @@ pub const MODIFIER_FLAG_OPTION: NSUInteger = 1 << 19;
 pub const MODIFIER_FLAG_COMMAND: NSUInteger = 1 << 20;
 
 // ---------------------------------------------------------------------------
-// Lazy selector / class caches — the same pattern as the library's
-// `sel!` / `class!` macros (which are pub(crate), so the examples replicate
-// them here against the public ABI surface).
+// Classes (built with the crate's public `objc_class!` / `sel!` macros).
 // ---------------------------------------------------------------------------
 
-macro_rules! ns_sel {
-    ($name:literal) => {{
-        static SEL: LazyLock<Sel> = LazyLock::new(|| {
-            let c = CStr::from_bytes_with_nul(concat!($name, "\0").as_bytes())
-                .expect("selector literals must not contain interior NUL bytes");
-            unsafe { Sel::from_cstr(c) }
-        });
-        *LazyLock::force(&SEL)
-    }};
-}
-
-macro_rules! ns_class {
-    ($(#[$m:meta])* $vis:vis struct $name:ident : $cls:literal;) => {
-        $(#[$m])*
-        #[repr(transparent)]
-        #[derive(Clone, Copy)]
-        $vis struct $name(Raw);
-
-        impl Obj for $name {
-            fn from_raw(ptr: Raw) -> Self {
-                $name(ptr)
-            }
-            fn as_raw(&self) -> Raw {
-                self.0
-            }
-            unsafe fn class_ptr() -> Class {
-                static CLS: LazyLock<Class> = LazyLock::new(|| {
-                    let c = CStr::from_bytes_with_nul(concat!($cls, "\0").as_bytes())
-                        .expect("class-name literals must not contain interior NUL bytes");
-                    let cls = unsafe { Class::from_cstr(c) };
-                    if cls.is_nil() {
-                        panic!("Objective-C class '{}' not found — AppKit is required", $cls);
-                    }
-                    cls
-                });
-                *LazyLock::force(&CLS)
-            }
-        }
-
-        impl $name {
-            /// The nil object.
-            pub fn nil() -> Self {
-                $name(std::ptr::null_mut())
-            }
-            pub fn is_nil(&self) -> bool {
-                self.0.is_null()
-            }
-            /// `+[Cls alloc]` (+1, uninitialized).
-            pub unsafe fn alloc() -> Strong<Self> {
-                Strong::from_transfer(metal_cpp_rs::objc_abi::alloc_raw($name::class_ptr()))
-            }
-        }
-
-        impl std::fmt::Debug for $name {
-            fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-                write!(f, "{}({:p})", stringify!($name), self.0)
-            }
-        }
-    };
-}
-
-// ---------------------------------------------------------------------------
-// Classes.
-// ---------------------------------------------------------------------------
-
-ns_class!(
+objc_class!(
     /// `NSApplication` — the shared app object and its event loop plumbing.
     pub struct NSApplication : "NSApplication";
 );
@@ -175,7 +105,7 @@ impl NSApplication {
     pub unsafe fn sharedApplication() -> Strong<NSApplication> {
         Strong::from_retain(send::<Raw>(
             NSApplication::class_ptr().ptr(),
-            ns_sel!("sharedApplication"),
+            sel!("sharedApplication"),
         ))
     }
 
@@ -184,7 +114,7 @@ impl NSApplication {
     /// # Safety
     /// Calls into the Objective-C runtime.
     pub unsafe fn setActivationPolicy(&self, policy: i64) {
-        send1::<NSInteger, ()>(self.as_raw(), ns_sel!("setActivationPolicy:"), policy);
+        send1::<NSInteger, ()>(self.as_raw(), sel!("setActivationPolicy:"), policy);
     }
 
     /// `-activateIgnoringOtherApps:`
@@ -194,7 +124,7 @@ impl NSApplication {
     pub unsafe fn activateIgnoringOtherApps(&self, flag: bool) {
         send1::<ObjBOOL, ()>(
             self.as_raw(),
-            ns_sel!("activateIgnoringOtherApps:"),
+            sel!("activateIgnoringOtherApps:"),
             bool_arg(flag),
         );
     }
@@ -213,7 +143,7 @@ impl NSApplication {
     ) -> Strong<NSEvent> {
         let ev = send4::<NSUInteger, Raw, Raw, ObjBOOL, Raw>(
             self.as_raw(),
-            ns_sel!("nextEventMatchingMask:untilDate:inMode:dequeue:"),
+            sel!("nextEventMatchingMask:untilDate:inMode:dequeue:"),
             mask,
             until,
             mode,
@@ -227,7 +157,7 @@ impl NSApplication {
     /// # Safety
     /// Calls into the Objective-C runtime.
     pub unsafe fn sendEvent(&self, event: Ref<NSEvent>) {
-        send1::<Raw, ()>(self.as_raw(), ns_sel!("sendEvent:"), event.as_raw());
+        send1::<Raw, ()>(self.as_raw(), sel!("sendEvent:"), event.as_raw());
     }
 
     /// `-postEvent:atStart:` — put an event on the application queue, where
@@ -238,7 +168,7 @@ impl NSApplication {
     pub unsafe fn postEvent_atStart(&self, event: Ref<NSEvent>, at_start: bool) {
         send2::<Raw, ObjBOOL, ()>(
             self.as_raw(),
-            ns_sel!("postEvent:atStart:"),
+            sel!("postEvent:atStart:"),
             event.as_raw(),
             bool_arg(at_start),
         );
@@ -249,7 +179,7 @@ impl NSApplication {
     /// # Safety
     /// Calls into the Objective-C runtime.
     pub unsafe fn isActive(&self) -> bool {
-        send_bool(self.as_raw(), ns_sel!("isActive"))
+        send_bool(self.as_raw(), sel!("isActive"))
     }
 
     /// `-finishLaunching` — completes `NSApplication` start-up (connects to
@@ -260,7 +190,7 @@ impl NSApplication {
     /// # Safety
     /// Must be called on the main thread. Calls into the Objective-C runtime.
     pub unsafe fn finishLaunching(&self) {
-        send::<()>(self.as_raw(), ns_sel!("finishLaunching"));
+        send::<()>(self.as_raw(), sel!("finishLaunching"));
     }
 
     /// `-activate` (macOS 14+) or the older `-activateIgnoringOtherApps:YES`.
@@ -268,13 +198,13 @@ impl NSApplication {
     /// # Safety
     /// Calls into the Objective-C runtime.
     pub unsafe fn activate(&self) {
-        let sel = ns_sel!("activate");
+        let sel = sel!("activate");
         if self.respondsToSelector(sel) {
             send::<()>(self.as_raw(), sel);
         } else {
             send1::<ObjBOOL, ()>(
                 self.as_raw(),
-                ns_sel!("activateIgnoringOtherApps:"),
+                sel!("activateIgnoringOtherApps:"),
                 bool_arg(true),
             );
         }
@@ -285,7 +215,7 @@ impl NSApplication {
     /// # Safety
     /// Calls into the Objective-C runtime.
     pub unsafe fn setMainMenu(&self, menu: Ref<NSMenu>) {
-        send1::<Raw, ()>(self.as_raw(), ns_sel!("setMainMenu:"), menu.as_raw());
+        send1::<Raw, ()>(self.as_raw(), sel!("setMainMenu:"), menu.as_raw());
     }
 
     /// `-terminate:`
@@ -293,11 +223,11 @@ impl NSApplication {
     /// # Safety
     /// Calls into the Objective-C runtime.
     pub unsafe fn terminate(&self, sender: Raw) {
-        send1::<Raw, ()>(self.as_raw(), ns_sel!("terminate:"), sender);
+        send1::<Raw, ()>(self.as_raw(), sel!("terminate:"), sender);
     }
 }
 
-ns_class!(
+objc_class!(
     /// `NSWindow` — a titled, closable, resizable window.
     pub struct NSWindow : "NSWindow";
 );
@@ -320,7 +250,7 @@ impl NSWindow {
         let raw = window.into_raw();
         let initialized = send4::<NSRect, NSUInteger, NSUInteger, ObjBOOL, Raw>(
             raw,
-            ns_sel!("initWithContentRect:styleMask:backing:defer:"),
+            sel!("initWithContentRect:styleMask:backing:defer:"),
             content_rect,
             style,
             backing,
@@ -334,7 +264,7 @@ impl NSWindow {
     /// # Safety
     /// Calls into the Objective-C runtime.
     pub unsafe fn setTitle(&self, title: Ref<NSString>) {
-        send1::<Raw, ()>(self.as_raw(), ns_sel!("setTitle:"), title.as_raw());
+        send1::<Raw, ()>(self.as_raw(), sel!("setTitle:"), title.as_raw());
     }
 
     /// `-makeKeyAndOrderFront:`
@@ -342,7 +272,7 @@ impl NSWindow {
     /// # Safety
     /// Calls into the Objective-C runtime.
     pub unsafe fn makeKeyAndOrderFront(&self, sender: Raw) {
-        send1::<Raw, ()>(self.as_raw(), ns_sel!("makeKeyAndOrderFront:"), sender);
+        send1::<Raw, ()>(self.as_raw(), sel!("makeKeyAndOrderFront:"), sender);
     }
 
     /// `-cascadeTopLeftFromPoint:` (16-byte `NSPoint` return — registers).
@@ -350,7 +280,7 @@ impl NSWindow {
     /// # Safety
     /// Calls into the Objective-C runtime.
     pub unsafe fn cascadeTopLeftFromPoint(&self, point: NSPoint) -> NSPoint {
-        send1::<NSPoint, NSPoint>(self.as_raw(), ns_sel!("cascadeTopLeftFromPoint:"), point)
+        send1::<NSPoint, NSPoint>(self.as_raw(), sel!("cascadeTopLeftFromPoint:"), point)
     }
 
     /// `-setAcceptsMouseMovedEvents:`
@@ -360,7 +290,7 @@ impl NSWindow {
     pub unsafe fn setAcceptsMouseMovedEvents(&self, flag: bool) {
         send1::<ObjBOOL, ()>(
             self.as_raw(),
-            ns_sel!("setAcceptsMouseMovedEvents:"),
+            sel!("setAcceptsMouseMovedEvents:"),
             bool_arg(flag),
         );
     }
@@ -370,7 +300,7 @@ impl NSWindow {
     /// # Safety
     /// Calls into the Objective-C runtime.
     pub unsafe fn isVisible(&self) -> bool {
-        send_bool(self.as_raw(), ns_sel!("isVisible"))
+        send_bool(self.as_raw(), sel!("isVisible"))
     }
 
     /// `-isMiniaturized`
@@ -378,7 +308,7 @@ impl NSWindow {
     /// # Safety
     /// Calls into the Objective-C runtime.
     pub unsafe fn isMiniaturized(&self) -> bool {
-        send_bool(self.as_raw(), ns_sel!("isMiniaturized"))
+        send_bool(self.as_raw(), sel!("isMiniaturized"))
     }
 
     /// `-contentView`
@@ -386,7 +316,7 @@ impl NSWindow {
     /// # Safety
     /// Calls into the Objective-C runtime.
     pub unsafe fn contentView(&self) -> Ref<NSView> {
-        Ref::from_raw(send::<Raw>(self.as_raw(), ns_sel!("contentView")))
+        Ref::from_raw(send::<Raw>(self.as_raw(), sel!("contentView")))
     }
 
     /// `-backingScaleFactor` (`CGFloat` = `double`).
@@ -394,7 +324,7 @@ impl NSWindow {
     /// # Safety
     /// Calls into the Objective-C runtime.
     pub unsafe fn backingScaleFactor(&self) -> CGFloat {
-        send::<CGFloat>(self.as_raw(), ns_sel!("backingScaleFactor"))
+        send::<CGFloat>(self.as_raw(), sel!("backingScaleFactor"))
     }
 
     /// `-windowNumber` — the window-server identifier.
@@ -402,7 +332,7 @@ impl NSWindow {
     /// # Safety
     /// Calls into the Objective-C runtime.
     pub unsafe fn windowNumber(&self) -> NSInteger {
-        send::<NSInteger>(self.as_raw(), ns_sel!("windowNumber"))
+        send::<NSInteger>(self.as_raw(), sel!("windowNumber"))
     }
 
     /// `-isKeyWindow` — does this window receive keyboard events?
@@ -410,7 +340,7 @@ impl NSWindow {
     /// # Safety
     /// Calls into the Objective-C runtime.
     pub unsafe fn isKeyWindow(&self) -> bool {
-        send_bool(self.as_raw(), ns_sel!("isKeyWindow"))
+        send_bool(self.as_raw(), sel!("isKeyWindow"))
     }
 
     /// `-makeKeyWindow`
@@ -418,7 +348,7 @@ impl NSWindow {
     /// # Safety
     /// Calls into the Objective-C runtime.
     pub unsafe fn makeKeyWindow(&self) {
-        send::<()>(self.as_raw(), ns_sel!("makeKeyWindow"));
+        send::<()>(self.as_raw(), sel!("makeKeyWindow"));
     }
 
     /// `-convertPointToBacking:` — points → pixels.
@@ -426,7 +356,7 @@ impl NSWindow {
     /// # Safety
     /// Calls into the Objective-C runtime.
     pub unsafe fn convertPointToBacking(&self, point: NSPoint) -> NSPoint {
-        send1::<NSPoint, NSPoint>(self.as_raw(), ns_sel!("convertPointToBacking:"), point)
+        send1::<NSPoint, NSPoint>(self.as_raw(), sel!("convertPointToBacking:"), point)
     }
 
     /// `-contentRect` (for frame → content mapping).
@@ -434,7 +364,7 @@ impl NSWindow {
     /// # Safety
     /// Calls into the Objective-C runtime.
     pub unsafe fn contentRect(&self) -> NSRect {
-        send_stret::<NSRect>(self.as_raw(), ns_sel!("contentRect"))
+        send_stret::<NSRect>(self.as_raw(), sel!("contentRect"))
     }
 
     /// `-setFrame:display:` — move/resize the window.
@@ -444,7 +374,7 @@ impl NSWindow {
     pub unsafe fn setFrame_display(&self, frame: NSRect, display: bool) {
         send2::<NSRect, ObjBOOL, ()>(
             self.as_raw(),
-            ns_sel!("setFrame:display:"),
+            sel!("setFrame:display:"),
             frame,
             bool_arg(display),
         );
@@ -455,7 +385,7 @@ impl NSWindow {
     /// # Safety
     /// Calls into the Objective-C runtime.
     pub unsafe fn performClose(&self, sender: Raw) {
-        send1::<Raw, ()>(self.as_raw(), ns_sel!("performClose:"), sender);
+        send1::<Raw, ()>(self.as_raw(), sel!("performClose:"), sender);
     }
 
     /// `-setReleasedWhenClosed:`
@@ -465,7 +395,7 @@ impl NSWindow {
     pub unsafe fn setReleasedWhenClosed(&self, flag: bool) {
         send1::<ObjBOOL, ()>(
             self.as_raw(),
-            ns_sel!("setReleasedWhenClosed:"),
+            sel!("setReleasedWhenClosed:"),
             bool_arg(flag),
         );
     }
@@ -475,7 +405,7 @@ impl NSWindow {
     /// # Safety
     /// Calls into the Objective-C runtime.
     pub unsafe fn isReleasedWhenClosed(&self) -> bool {
-        send_bool(self.as_raw(), ns_sel!("isReleasedWhenClosed"))
+        send_bool(self.as_raw(), sel!("isReleasedWhenClosed"))
     }
 
     /// `-setFrameTopLeftPoint:` — position the window frame (points, screen
@@ -484,7 +414,7 @@ impl NSWindow {
     /// # Safety
     /// Calls into the Objective-C runtime.
     pub unsafe fn setFrameTopLeftPoint(&self, point: NSPoint) {
-        send1::<NSPoint, ()>(self.as_raw(), ns_sel!("setFrameTopLeftPoint:"), point);
+        send1::<NSPoint, ()>(self.as_raw(), sel!("setFrameTopLeftPoint:"), point);
     }
 }
 
@@ -494,15 +424,15 @@ impl NSWindow {
 /// # Safety
 /// Calls into the Objective-C runtime.
 pub unsafe fn current_modifier_flags() -> NSUInteger {
-    send::<NSUInteger>(NSEvent::class_ptr().ptr(), ns_sel!("modifierFlags"))
+    send::<NSUInteger>(NSEvent::class_ptr().ptr(), sel!("modifierFlags"))
 }
 
-ns_class!(
+objc_class!(
     /// `NSMenu` — used for the minimal menu bar every example installs.
     pub struct NSMenu : "NSMenu";
 );
 
-ns_class!(
+objc_class!(
     /// `NSMenuItem` — one entry of an `NSMenu`.
     pub struct NSMenuItem : "NSMenuItem";
 );
@@ -518,7 +448,7 @@ impl NSMenu {
         let raw = menu.into_raw();
         Strong::from_transfer(send1::<Raw, Raw>(
             raw,
-            ns_sel!("initWithTitle:"),
+            sel!("initWithTitle:"),
             title.as_raw(),
         ))
     }
@@ -538,7 +468,7 @@ impl NSMenu {
         let key = NSString::from_str(key);
         Strong::from_retain(send3::<Raw, Sel, Raw, Raw>(
             self.as_raw(),
-            ns_sel!("addItemWithTitle:action:keyEquivalent:"),
+            sel!("addItemWithTitle:action:keyEquivalent:"),
             title.as_raw(),
             action,
             key.as_ref().as_raw(),
@@ -551,11 +481,7 @@ impl NSMenu {
     /// # Safety
     /// Calls into the Objective-C runtime.
     pub unsafe fn setAutoenablesItems(&self, flag: bool) {
-        send1::<ObjBOOL, ()>(
-            self.as_raw(),
-            ns_sel!("setAutoenablesItems:"),
-            bool_arg(flag),
-        );
+        send1::<ObjBOOL, ()>(self.as_raw(), sel!("setAutoenablesItems:"), bool_arg(flag));
     }
 }
 
@@ -565,7 +491,7 @@ impl NSMenuItem {
     /// # Safety
     /// Calls into the Objective-C runtime.
     pub unsafe fn setSubmenu(&self, menu: Ref<NSMenu>) {
-        send1::<Raw, ()>(self.as_raw(), ns_sel!("setSubmenu:"), menu.as_raw());
+        send1::<Raw, ()>(self.as_raw(), sel!("setSubmenu:"), menu.as_raw());
     }
 
     /// `-setKeyEquivalentModifierMask:`
@@ -573,11 +499,7 @@ impl NSMenuItem {
     /// # Safety
     /// Calls into the Objective-C runtime.
     pub unsafe fn setKeyEquivalentModifierMask(&self, mask: NSUInteger) {
-        send1::<NSUInteger, ()>(
-            self.as_raw(),
-            ns_sel!("setKeyEquivalentModifierMask:"),
-            mask,
-        );
+        send1::<NSUInteger, ()>(self.as_raw(), sel!("setKeyEquivalentModifierMask:"), mask);
     }
 }
 
@@ -597,7 +519,7 @@ pub unsafe fn install_main_menu(app: &NSApplication, title: &str) {
     let app_menu = NSMenu::initWithTitle(NSMenu::alloc(), NSString::from_str("").as_ref());
     let quit = app_menu.addItemWithTitle_action_keyEquivalent(
         NSString::from_str(&format!("Quit {title}")).as_ref(),
-        ns_sel!("terminate:"),
+        sel!("terminate:"),
         "q",
     );
     quit.setKeyEquivalentModifierMask(MODIFIER_FLAG_COMMAND);
@@ -605,7 +527,7 @@ pub unsafe fn install_main_menu(app: &NSApplication, title: &str) {
     let window_menu = NSMenu::initWithTitle(NSMenu::alloc(), NSString::from_str("Window").as_ref());
     let close = window_menu.addItemWithTitle_action_keyEquivalent(
         NSString::from_str("Close Window").as_ref(),
-        ns_sel!("performClose:"),
+        sel!("performClose:"),
         "w",
     );
     close.setKeyEquivalentModifierMask(MODIFIER_FLAG_COMMAND);
@@ -621,7 +543,7 @@ pub unsafe fn install_main_menu(app: &NSApplication, title: &str) {
     app.setMainMenu(bar.as_ref());
 }
 
-ns_class!(
+objc_class!(
     /// `NSView` — used as a layer-hosting container for the `CAMetalLayer`.
     pub struct NSView : "NSView";
 );
@@ -632,7 +554,7 @@ impl NSView {
     /// # Safety
     /// Calls into the Objective-C runtime.
     pub unsafe fn setWantsLayer(&self, flag: bool) {
-        send1::<ObjBOOL, ()>(self.as_raw(), ns_sel!("setWantsLayer:"), bool_arg(flag));
+        send1::<ObjBOOL, ()>(self.as_raw(), sel!("setWantsLayer:"), bool_arg(flag));
     }
 
     /// `-layer` (opaque `CALayer*`).
@@ -640,7 +562,7 @@ impl NSView {
     /// # Safety
     /// Calls into the Objective-C runtime.
     pub unsafe fn layer(&self) -> Raw {
-        send::<Raw>(self.as_raw(), ns_sel!("layer"))
+        send::<Raw>(self.as_raw(), sel!("layer"))
     }
 
     /// `-setLayer:`
@@ -648,7 +570,7 @@ impl NSView {
     /// # Safety
     /// Calls into the Objective-C runtime.
     pub unsafe fn setLayer(&self, layer: Raw) {
-        send1::<Raw, ()>(self.as_raw(), ns_sel!("setLayer:"), layer);
+        send1::<Raw, ()>(self.as_raw(), sel!("setLayer:"), layer);
     }
 
     /// `-bounds` (32-byte `NSRect` — `objc_msgSend_stret` on x86_64).
@@ -656,11 +578,11 @@ impl NSView {
     /// # Safety
     /// Calls into the Objective-C runtime.
     pub unsafe fn bounds(&self) -> NSRect {
-        send_stret::<NSRect>(self.as_raw(), ns_sel!("bounds"))
+        send_stret::<NSRect>(self.as_raw(), sel!("bounds"))
     }
 }
 
-ns_class!(
+objc_class!(
     /// `NSEvent` — keyboard, mouse and modifier events.
     pub struct NSEvent : "NSEvent";
 );
@@ -671,7 +593,7 @@ impl NSEvent {
     /// # Safety
     /// Calls into the Objective-C runtime.
     pub unsafe fn eventType(&self) -> NSUInteger {
-        send::<NSUInteger>(self.as_raw(), ns_sel!("type"))
+        send::<NSUInteger>(self.as_raw(), sel!("type"))
     }
 
     /// `-keyCode` (`unsigned short` — read through `NSUInteger`, truncated).
@@ -679,7 +601,7 @@ impl NSEvent {
     /// # Safety
     /// Calls into the Objective-C runtime.
     pub unsafe fn keyCode(&self) -> u16 {
-        send::<NSUInteger>(self.as_raw(), ns_sel!("keyCode")) as u16
+        send::<NSUInteger>(self.as_raw(), sel!("keyCode")) as u16
     }
 
     /// `-characters` (autoreleased +0 → retained; may be nil).
@@ -687,7 +609,7 @@ impl NSEvent {
     /// # Safety
     /// Calls into the Objective-C runtime.
     pub unsafe fn characters(&self) -> Strong<NSString> {
-        Strong::from_retain(send::<Raw>(self.as_raw(), ns_sel!("characters")))
+        Strong::from_retain(send::<Raw>(self.as_raw(), sel!("characters")))
     }
 
     /// `-locationInWindow` (16-byte `NSPoint` — registers).
@@ -695,7 +617,7 @@ impl NSEvent {
     /// # Safety
     /// Calls into the Objective-C runtime.
     pub unsafe fn locationInWindow(&self) -> NSPoint {
-        send::<NSPoint>(self.as_raw(), ns_sel!("locationInWindow"))
+        send::<NSPoint>(self.as_raw(), sel!("locationInWindow"))
     }
 
     /// `-modifierFlags`
@@ -703,7 +625,7 @@ impl NSEvent {
     /// # Safety
     /// Calls into the Objective-C runtime.
     pub unsafe fn modifierFlags(&self) -> NSUInteger {
-        send::<NSUInteger>(self.as_raw(), ns_sel!("modifierFlags"))
+        send::<NSUInteger>(self.as_raw(), sel!("modifierFlags"))
     }
 
     /// `+[NSEvent keyEventWithType:location:modifierFlags:timestamp:windowNumber:context:characters:charactersIgnoringModifiers:isARepeat:keyCode:]`
@@ -734,7 +656,7 @@ impl NSEvent {
             Raw,
         >(
             NSEvent::class_ptr().ptr(),
-            ns_sel!(
+            sel!(
                 "keyEventWithType:location:modifierFlags:timestamp:windowNumber:context:characters:charactersIgnoringModifiers:isARepeat:keyCode:"
             ),
             event_type,
@@ -777,7 +699,7 @@ impl NSEvent {
             Raw,
         >(
             NSEvent::class_ptr().ptr(),
-            ns_sel!(
+            sel!(
                 "mouseEventWithType:location:modifierFlags:timestamp:windowNumber:context:eventNumber:clickCount:pressure:"
             ),
             event_type,
@@ -797,7 +719,7 @@ impl NSEvent {
     }
 }
 
-ns_class!(
+objc_class!(
     /// `NSDate` — used only to pace the manual event loop.
     pub struct NSDate : "NSDate";
 );
@@ -808,10 +730,7 @@ impl NSDate {
     /// # Safety
     /// Calls into the Objective-C runtime.
     pub unsafe fn distantPast() -> Strong<NSDate> {
-        Strong::from_retain(send::<Raw>(
-            NSDate::class_ptr().ptr(),
-            ns_sel!("distantPast"),
-        ))
+        Strong::from_retain(send::<Raw>(NSDate::class_ptr().ptr(), sel!("distantPast")))
     }
 
     /// `+[NSDate dateWithTimeIntervalSinceNow:]` (autoreleased +0 → retained).
@@ -821,7 +740,7 @@ impl NSDate {
     pub unsafe fn dateWithTimeIntervalSinceNow(seconds: CFTimeInterval) -> Strong<NSDate> {
         Strong::from_retain(send1::<CFTimeInterval, Raw>(
             NSDate::class_ptr().ptr(),
-            ns_sel!("dateWithTimeIntervalSinceNow:"),
+            sel!("dateWithTimeIntervalSinceNow:"),
             seconds,
         ))
     }
@@ -832,7 +751,7 @@ impl NSDate {
 /// # Safety
 /// Calls into the Objective-C runtime.
 pub unsafe fn layer_contents_scale(layer: Raw) -> CGFloat {
-    send::<CGFloat>(layer, ns_sel!("contentsScale"))
+    send::<CGFloat>(layer, sel!("contentsScale"))
 }
 
 /// `-setContentsScale:` on a `CALayer` (`CAMetalLayer` inherits it).
@@ -840,5 +759,5 @@ pub unsafe fn layer_contents_scale(layer: Raw) -> CGFloat {
 /// # Safety
 /// Calls into the Objective-C runtime.
 pub unsafe fn set_layer_contents_scale(layer: Raw, scale: CGFloat) {
-    send1::<CGFloat, ()>(layer, ns_sel!("setContentsScale:"), scale);
+    send1::<CGFloat, ()>(layer, sel!("setContentsScale:"), scale);
 }

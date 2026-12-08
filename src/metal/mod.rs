@@ -51,13 +51,13 @@ unsafe extern "C" {
 
 /// `MTL::CreateSystemDefaultDevice()` — the default GPU for the process.
 ///
-/// The returned object is retained into a [`Strong`] (the C function hands
-/// back an autoreleased object; metal-cpp's `RetainPtr` convention applies).
+/// Declared `NS_RETURNS_RETAINED` in `MTLDevice.h` (+1), so ownership is
+/// transferred directly into [`Strong`] (matching `NS::TransferPtr`).
 ///
 /// # Safety
 /// Calls the Metal C function — Apple platforms only.
 pub unsafe fn MTLCreateSystemDefaultDevice() -> Strong<MTLDevice> {
-    Strong::from_retain(MTLCreateSystemDefaultDevice_c())
+    Strong::from_transfer(MTLCreateSystemDefaultDevice_c())
 }
 
 /// `MTL::CopyAllDevices()` — every Metal device in the system.
@@ -73,8 +73,10 @@ pub unsafe fn MTLCopyAllDevices() -> Strong<NSArray<MTLDevice>> {
 /// raw block (`void (^)(id <MTLDevice> device, MTLDeviceNotificationName name)`).
 ///
 /// # Safety
-/// Calls the Metal C function. The observer must later be released with
-/// [`MTLRemoveDeviceObserver`].
+/// Calls the Metal C function. Per `MTLDevice.h`, `*pOutObserver` is returned
+/// with a +1 retain count in addition to Metal's internal retain, so the
+/// caller must both remove it with [`MTLRemoveDeviceObserver`] and release
+/// the +1 reference (e.g. wrap it in `Strong::from_transfer`).
 pub unsafe fn MTLCopyAllDevicesWithObserver(
     pOutObserver: *mut Raw,
     handler: Raw,

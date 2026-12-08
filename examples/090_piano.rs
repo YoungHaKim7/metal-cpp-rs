@@ -120,7 +120,7 @@ fn main() {
             if i == 0 || i == 7 {
                 f.text_center(
                     x + white_w * 0.5 - s,
-                    kb_y + white_h - 16.0 * s,
+                    kb_y + white_h - 24.0 * s,
                     2.5 * s,
                     name,
                     gui::Color::rgb(0.3, 0.3, 0.36),

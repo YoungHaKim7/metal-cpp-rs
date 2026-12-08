@@ -92,8 +92,6 @@ unsafe extern "C" {
     fn objc_msgSend();
     #[cfg(target_arch = "x86_64")]
     fn objc_msgSend_stret();
-    #[cfg(target_arch = "x86_64")]
-    fn objc_msgSend_fpret();
 
     /// `object_getClass` — the dynamic class of an object (`Nil` for `nil`).
     fn object_getClass(object: Raw) -> Class;
@@ -186,19 +184,13 @@ pub unsafe fn send_stret1<A1, R>(receiver: Raw, sel: Sel, a1: A1) -> R {
     }
 }
 
-/// `float`-returning `objc_msgSend`. On `x86_64`, Apple's ABI routes `float`
-/// returns through `objc_msgSend_fpret`; on `arm64` there is no `_fpret`.
+/// `float`-returning `objc_msgSend`.
+///
+/// Both `aarch64` (`s0`) and `x86_64` (`xmm0`) return `float` and `double`
+/// through plain `objc_msgSend` (per `<objc/message.h>`, `objc_msgSend_fpret`
+/// on `x86_64` is only for x87 `long double`).
 pub unsafe fn send_f32(receiver: Raw, sel: Sel) -> f32 {
-    #[cfg(target_arch = "x86_64")]
-    {
-        let f: unsafe extern "C" fn(Raw, Sel) -> f32 =
-            mem::transmute(objc_msgSend_fpret as unsafe extern "C" fn());
-        f(receiver, sel)
-    }
-    #[cfg(not(target_arch = "x86_64"))]
-    {
-        send::<f32>(receiver, sel)
-    }
+    send::<f32>(receiver, sel)
 }
 
 /// The Objective-C `BOOL` type as it crosses the ABI: `bool` on arm64,
@@ -252,6 +244,7 @@ pub unsafe fn send1_bool<A1>(receiver: Raw, sel: Sel, a1: A1) -> bool {
 // ---------------------------------------------------------------------------
 
 /// `sel!("newCommandQueue")` — lazily registers and caches a selector.
+#[macro_export]
 macro_rules! sel {
     ($name:literal) => {{
         static SEL: std::sync::LazyLock<$crate::objc_abi::Sel> = std::sync::LazyLock::new(|| {
@@ -262,11 +255,12 @@ macro_rules! sel {
         *std::sync::LazyLock::force(&SEL)
     }};
 }
-pub(crate) use sel;
+pub use crate::sel;
 
 /// `class!("MTLDevice")` — lazily looks up and caches an Objective-C class.
 /// Panics if the class is not registered (i.e. not running on Apple
 /// platforms, or the owning framework was not linked/loaded).
+#[macro_export]
 macro_rules! class {
     ($name:literal) => {{
         static CLS: std::sync::LazyLock<$crate::objc_abi::Class> = std::sync::LazyLock::new(|| {
@@ -284,10 +278,11 @@ macro_rules! class {
         *std::sync::LazyLock::force(&CLS)
     }};
 }
-pub(crate) use class;
+pub use crate::class;
 
 /// Declares a typed wrapper `struct` over an `id` for an Objective-C class —
 /// the Rust equivalent of one metal-cpp class declaration.
+#[macro_export]
 macro_rules! objc_class {
     ($(#[$m:meta])* $vis:vis struct $name:ident : $cls:literal;) => {
         $(#[$m])*
@@ -303,7 +298,7 @@ macro_rules! objc_class {
                 self.0
             }
             unsafe fn class_ptr() -> $crate::objc_abi::Class {
-                $crate::objc_abi::class!($cls)
+                $crate::class!($cls)
             }
         }
 
@@ -325,7 +320,7 @@ macro_rules! objc_class {
             }
             /// The Objective-C `Class` object.
             pub fn class() -> $crate::objc_abi::Class {
-                $crate::objc_abi::class!($cls)
+                $crate::class!($cls)
             }
         }
 
@@ -336,7 +331,7 @@ macro_rules! objc_class {
         }
     };
 }
-pub(crate) use objc_class;
+pub use crate::objc_class;
 
 // ---------------------------------------------------------------------------
 // Object model: Obj trait, Strong / Ref (metal-cpp RetainPtr / TransferPtr).
@@ -481,6 +476,12 @@ impl<T: Obj> Strong<T> {
     }
 }
 
+impl<T: Obj> Clone for Strong<T> {
+    fn clone(&self) -> Self {
+        unsafe { Strong::from_retain(self.0.as_raw()) }
+    }
+}
+
 impl<T: Obj> Drop for Strong<T> {
     fn drop(&mut self) {
         if !self.0.is_nil() {
@@ -583,10 +584,14 @@ pub unsafe fn new_obj<T: Obj>() -> Strong<T> {
 /// same concept through `NS::AutoreleasePool` (see
 /// [`crate::foundation::NSAutoreleasePool`]).
 ///
-/// Note: if `f` panics, the pool is not popped.
+/// The pool is popped via a drop guard, so it is still drained if `f` unwinds.
 pub fn autoreleasepool<R, F: FnOnce() -> R>(f: F) -> R {
-    let pool = unsafe { objc_autoreleasePoolPush() };
-    let result = f();
-    unsafe { objc_autoreleasePoolPop(pool) };
-    result
+    struct PoolGuard(Raw);
+    impl Drop for PoolGuard {
+        fn drop(&mut self) {
+            unsafe { objc_autoreleasePoolPop(self.0) };
+        }
+    }
+    let _guard = PoolGuard(unsafe { objc_autoreleasePoolPush() });
+    f()
 }

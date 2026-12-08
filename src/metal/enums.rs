@@ -116,6 +116,9 @@ pub enum MTLPixelFormat {
     PixelFormatRGB16Uint = 97,
     PixelFormatRGB16Sint = 98,
     PixelFormatRGB16Float = 99,
+    PixelFormatRG32Uint = 103,
+    PixelFormatRG32Sint = 104,
+    PixelFormatRG32Float = 105,
     PixelFormatRGBA16Unorm = 110,
     PixelFormatRGBA16Snorm = 112,
     PixelFormatRGBA16Uint = 113,
@@ -394,7 +397,7 @@ pub enum MTLSamplerBorderColor {
 }
 
 /// `MTL::SamplerReductionMode`.
-#[repr(i64)]
+#[repr(u64)]
 #[derive(Copy, Clone, PartialEq, Eq, Hash, Debug)]
 pub enum MTLSamplerReductionMode {
     SamplerReductionModeWeightedAverage = 0,
@@ -600,7 +603,7 @@ pub enum MTLTessellationControlPointIndexType {
 // ---------------------------------------------------------------------------
 
 /// `MTL::ShaderValidation`.
-#[repr(u64)]
+#[repr(i64)]
 #[derive(Copy, Clone, PartialEq, Eq, Hash, Debug)]
 pub enum MTLShaderValidation {
     ShaderValidationDefault = 0,
@@ -618,7 +621,7 @@ pub enum MTLMutability {
 }
 
 /// `MTL::ForwardProgressUsage`.
-#[repr(u64)]
+#[repr(i64)]
 #[derive(Copy, Clone, PartialEq, Eq, Hash, Debug)]
 pub enum MTLForwardProgressUsage {
     ForwardProgressUsageAutomatic = 0,

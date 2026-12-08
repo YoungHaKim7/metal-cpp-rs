@@ -180,22 +180,29 @@ fn main() {
         let by = 66.0 * s;
 
         // ------------------------------------------------------------- header
-        f.text(bx, 18.0 * s, 4.0 * s, "MAZE SOLVER", gui::Color::WHITE);
+        let title_size = 3.0 * s;
+        f.text(bx, 22.0 * s, title_size, "MAZE SOLVER", gui::Color::WHITE);
         let (state_label, state_color) = match maze.state {
             STATE_GRID => ("STATE: GRID", gui::Color::CYAN),
             STATE_BFS => ("STATE: BFS", gui::Color::YELLOW),
             _ => ("STATE: PATH", gui::Color::GREEN),
         };
-        f.text(bx + 220.0 * s, 26.0 * s, 3.0 * s, state_label, state_color);
+        f.text(
+            bx + f.text_width(title_size, "MAZE SOLVER") + 28.0 * s,
+            26.0 * s,
+            2.0 * s,
+            state_label,
+            state_color,
+        );
         let progress = match maze.state {
             STATE_GRID => "ENTRY (1,1)".to_string(),
             STATE_BFS => format!("FLOOD {:.0}/{}", maze.bfs_n, maze.order.len()),
             _ => format!("TRACE {:.0}/{}", maze.path_n, maze.path.len()),
         };
         f.text(
-            f.width - bx - f.text_width(3.0 * s, &progress),
+            f.width - bx - f.text_width(2.0 * s, &progress),
             26.0 * s,
-            3.0 * s,
+            2.0 * s,
             &progress,
             gui::Color::GRAY,
         );
@@ -239,17 +246,19 @@ fn main() {
         let exit = (bx + cs * (COLS - 2) as f32, by + cs * (ROWS - 2) as f32);
         f.rect(entry.0, entry.1, cs, cs, gui::Color::rgb(0.25, 0.50, 1.00));
         f.rect(exit.0, exit.1, cs, cs, gui::Color::rgb(1.00, 0.30, 0.55));
-        f.text_center(
+        f.text_center_in(
             entry.0 + cs * 0.5,
-            entry.1 + cs * 0.5 - 3.5 * 2.0 * s,
-            2.0 * s,
+            entry.1 + cs * 0.5 - 3.5 * 1.5 * s,
+            cs - 2.0 * s,
+            1.5 * s,
             "IN",
             gui::Color::WHITE,
         );
-        f.text_center(
+        f.text_center_in(
             exit.0 + cs * 0.5,
-            exit.1 + cs * 0.5 - 3.5 * 2.0 * s,
-            2.0 * s,
+            exit.1 + cs * 0.5 - 3.5 * 1.0 * s,
+            cs - 2.0 * s,
+            1.5 * s,
             "OUT",
             gui::Color::WHITE,
         );
@@ -263,20 +272,16 @@ fn main() {
         );
 
         // ------------------------------------------------------------- footer
-        let legend_x = bx;
+        let mut lx = bx;
         let ly = by + bh + 14.0 * s;
-        for (i, (label, color)) in [
+        for (label, color) in [
             ("WALL", gui::Color::rgb(0.07, 0.08, 0.11)),
             ("FLOOR", gui::Color::rgb(0.85, 0.85, 0.82)),
             ("VISITED", gui::Color::rgb(0.55, 0.50, 0.25)),
             ("FRONTIER", gui::Color::YELLOW),
             ("PATH", gui::Color::GREEN),
-        ]
-        .iter()
-        .enumerate()
-        {
-            let lx = legend_x + i as f32 * 110.0 * s;
-            f.rect(lx, ly + 2.0 * s, 12.0 * s, 12.0 * s, *color);
+        ] {
+            f.rect(lx, ly + 2.0 * s, 12.0 * s, 12.0 * s, color);
             f.text(
                 lx + 18.0 * s,
                 ly + 3.0 * s,
@@ -284,6 +289,7 @@ fn main() {
                 label,
                 gui::Color::GRAY,
             );
+            lx += 18.0 * s + f.text_width(2.0 * s, label) + 26.0 * s;
         }
         f.text(
             bx,

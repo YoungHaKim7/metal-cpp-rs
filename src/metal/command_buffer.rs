@@ -242,14 +242,6 @@ impl MTLCommandBuffer {
         send::<()>(self.as_raw(), sel!("popDebugGroup"));
     }
 
-    /// `-insertDebugSignpost:`
-    ///
-    /// # Safety
-    /// Calls into the Objective-C runtime.
-    pub unsafe fn insertDebugSignpost(&self, string: Ref<NSString>) {
-        send1::<Raw, ()>(self.as_raw(), sel!("insertDebugSignpost:"), string.as_raw());
-    }
-
     // -- encoders ------------------------------------------------------------
 
     /// `-renderCommandEncoderWithDescriptor:` (autoreleased +0 → retained).

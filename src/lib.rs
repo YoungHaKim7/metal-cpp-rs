@@ -12,9 +12,9 @@
 //! `MTLHeaderBridge.hpp` / `NSPrivate.hpp`. This crate does the same from Rust:
 //!
 //! * [`objc_abi`] declares the raw runtime ABI (`objc_msgSend`,
-//!   `objc_msgSend_stret`, `objc_msgSend_fpret`, `objc_getClass`,
-//!   `sel_registerName`, retain/release/autorelease, autorelease pool
-//!   push/pop) via plain `unsafe extern "C"` — zero dependencies.
+//!   `objc_msgSend_stret`, `objc_getClass`, `sel_registerName`,
+//!   retain/release/autorelease, autorelease pool push/pop) via plain
+//!   `unsafe extern "C"` — zero dependencies.
 //! * Every wrapper method uses the **exact selector string** that metal-cpp's
 //!   `_MTL_PRIVATE_SEL` call sites resolve to (e.g. `MTL::Device::newBuffer`
 //!   sends `"newBufferWithLength:options:"`), so the ABI is 1:1 with the
@@ -24,9 +24,8 @@
 //! * Enum discriminants ([`metal::enums`]) are the exact values from the
 //!   metal-cpp headers (e.g. `MTLPixelFormat::PixelFormatBGRA8Unorm = 80`).
 //! * x86_64-specific ABI details are handled: `objc_msgSend_stret` for
-//!   struct returns larger than 16 bytes, `objc_msgSend_fpret` for `float`
-//!   returns, and the `BOOL` type difference between arm64 (`bool`) and
-//!   x86_64 (`signed char`).
+//!   struct returns larger than 16 bytes, and the `BOOL` type difference
+//!   between arm64 (`bool`) and x86_64 (`signed char`).
 //! * [`blocks`] implements ObjC **block literals** by hand
 //!   (`_NSConcreteStackBlock`, `_Block_copy`, copy/dispose helpers), which
 //!   enables completion-handler APIs such as `addCompletedHandler:` or
@@ -35,19 +34,39 @@
 //!   conventions: methods that create objects return
 //!   [`Strong`](objc_abi::Strong) (owning, releases on drop), property getters
 //!   return [`Ref`](objc_abi::Ref) (non-owning view, like the raw C++ pointer
-//!   metal-cpp returns).
+//!   metal-cpp returns — unchecked for lifetime, so keep the owning object or
+//!   autorelease pool alive while dereferencing it).
+//!
+//! ## Coverage vs upstream metal-cpp (382.5.3 / macOS 27 SDK)
+//!
+//! This crate covers the core Foundation (`NSObject`, `NSString`, `NSArray`,
+//! `NSDictionary`, `NSNumber`, `NSProcessInfo`, `NSNotification*`, `NSBundle`,
+//! `NSError`, `NSURL`, `NSAutoreleasePool`), QuartzCore (`CAMetalLayer`,
+//! `CAMetalDrawable`), and Metal 1–3 surface (69 Objective-C classes/protocols,
+//! 84 enums, and macOS 26/27 enum variants and properties such as
+//! `MTLPixelFormat::PixelFormatRGB32Float`, `MTLLanguageVersion::LanguageVersion4_1`,
+//! `MTLGPUFamily::GPUFamilyMetal4`, `MTLForwardProgressUsage`, and
+//! `MTLTexture::minLOD`).
+//!
+//! Not yet wrapped: the Metal 4 `MTL4*` command/allocator/compiler classes,
+//! `MetalFX`, ray-tracing acceleration structures / intersection tables,
+//! mesh-shader / indirect command buffers, residency sets, and `MTLBinaryArchive`
+//! `add*` builders. The public [`objc_class!`], [`class!`], and [`sel!`] macros
+//! allow downstream code to declare additional Objective-C wrappers against the
+//! same ABI layer.
 //!
 //! ## Platform
 //!
-//! Apple platforms only (macOS 10.11+ / iOS 8+ APIs; Metal 4 APIs require
-//! macOS 26+). The crate links `libobjc` plus the `Foundation`, `Metal` and
-//! `QuartzCore` frameworks. `cargo check` works on any host; building and
-//! running the examples requires a Mac.
+//! Apple platforms only (macOS 10.11+ / iOS 8+ APIs; Metal 4 / macOS 26–27
+//! enums and properties require matching OS versions at runtime). The crate
+//! links `libobjc` plus the `Foundation`, `Metal` and `QuartzCore` frameworks.
+//! `cargo check` works on any host; building and running the examples requires
+//! a Mac.
 //!
 //! ## Version
 //!
-//! Crate version `0.1.0` — matching the requested Rust toolchain version
-//! (rustc 1.100.0 stable, edition 2024, `rust-version = "1.100.0"`).
+//! Crate version `0.1.1` — Rust 1.100.1 stable, edition 2024
+//! (`rust-version = "1.100.1"`).
 //! # how Metal / C++ (metal-cpp) handles reference counting?
 //! - `metal-cpp` **mirrors Objective-C Manual Retain-Release (MRR) directly in C++**,
 //!   requiring explicit `retain()` and `release()` calls on Metal object pointers,

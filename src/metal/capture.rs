@@ -139,19 +139,19 @@ impl MTLCaptureManager {
         send1_bool(self.as_raw(), sel!("supportsDestination:"), destination)
     }
 
-    /// `-newCaptureScopeWithDevice:` (autoreleased +0 → retained).
+    /// `-newCaptureScopeWithDevice:` (+1 → transferred).
     ///
     /// # Safety
     /// Calls into the Objective-C runtime.
     pub unsafe fn newCaptureScope(&self, device: Ref<MTLDevice>) -> Strong<MTLCaptureScope> {
-        Strong::from_retain(send1::<Raw, Raw>(
+        Strong::from_transfer(send1::<Raw, Raw>(
             self.as_raw(),
             sel!("newCaptureScopeWithDevice:"),
             device.as_raw(),
         ))
     }
 
-    /// `-newCaptureScopeWithCommandQueue:` (autoreleased +0 → retained).
+    /// `-newCaptureScopeWithCommandQueue:` (+1 → transferred).
     ///
     /// # Safety
     /// Calls into the Objective-C runtime.
@@ -159,7 +159,7 @@ impl MTLCaptureManager {
         &self,
         commandQueue: Ref<MTLCommandQueue>,
     ) -> Strong<MTLCaptureScope> {
-        Strong::from_retain(send1::<Raw, Raw>(
+        Strong::from_transfer(send1::<Raw, Raw>(
             self.as_raw(),
             sel!("newCaptureScopeWithCommandQueue:"),
             commandQueue.as_raw(),
@@ -218,7 +218,7 @@ impl MTLCaptureManager {
             descriptor.as_raw(),
             &mut err,
         );
-        *error = Strong::from_transfer(err);
+        *error = Strong::from_retain(err);
         #[cfg(target_arch = "aarch64")]
         {
             ok

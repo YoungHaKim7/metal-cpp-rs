@@ -203,7 +203,11 @@ impl NSString {
     #[allow(clippy::should_implement_trait)]
     pub fn from_str(s: &str) -> Strong<NSString> {
         let c = CString::new(s).expect("string must not contain interior NUL");
-        unsafe { NSString::stringWithCString(&c, StringEncoding::UTF8StringEncoding) }
+        // Allocate +1 directly instead of going through `+stringWithCString:`
+        // so callers without an active autorelease pool do not leak.
+        unsafe {
+            NSString::initWithCString(NSString::alloc(), &c, StringEncoding::UTF8StringEncoding)
+        }
     }
 
     /// `-initWithCString:encoding:` (consumes the receiver's alloc reference).
@@ -252,12 +256,18 @@ impl NSString {
         )
     }
 
-    /// `-UTF8String` (borrowed for the lifetime of `&self`).
+    /// `-UTF8String` (borrowed for the lifetime of `&self`; returns `c""` if
+    /// `self` is nil).
     ///
     /// # Safety
     /// Calls into the Objective-C runtime.
     pub unsafe fn UTF8String(&self) -> &CStr {
-        CStr::from_ptr(send::<*const c_char>(self.as_raw(), sel!("UTF8String")))
+        let ptr = send::<*const c_char>(self.as_raw(), sel!("UTF8String"));
+        if ptr.is_null() {
+            c""
+        } else {
+            CStr::from_ptr(ptr)
+        }
     }
 
     /// `-maximumLengthOfBytesUsingEncoding:`
@@ -1021,12 +1031,19 @@ objc_class!(
 );
 
 impl NSAutoreleasePool {
-    /// `-drain`
+    /// `-drain` — consumes the pool's `+1` reference.
+    ///
+    /// Under MRR (the only mode on macOS), `-drain` releases and deallocates
+    /// the pool identically to `-release`, so taking `Strong<Self>` by value
+    /// prevents `Strong`'s `Drop` from double-releasing it.
     ///
     /// # Safety
     /// Calls into the Objective-C runtime.
-    pub unsafe fn drain(&self) {
-        send::<()>(self.as_raw(), sel!("drain"));
+    pub unsafe fn drain(self_: Strong<NSAutoreleasePool>) {
+        let raw = self_.into_raw();
+        if !raw.is_null() {
+            send::<()>(raw, sel!("drain"));
+        }
     }
 
     /// `-addObject:`

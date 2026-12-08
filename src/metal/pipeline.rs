@@ -1269,7 +1269,7 @@ impl MTLBinaryArchive {
             url.as_raw(),
             &mut err,
         );
-        *error = Strong::from_transfer(err);
+        *error = Strong::from_retain(err);
         #[cfg(target_arch = "aarch64")]
         {
             ok

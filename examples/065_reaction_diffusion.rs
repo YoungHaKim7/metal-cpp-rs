@@ -121,15 +121,15 @@ fn main() {
         // Header.
         f.text(
             bx,
-            18.0,
-            4.0,
+            22.0,
+            3.0,
             "GRAY-SCOTT REACTION-DIFFUSION",
             gui::Color::WHITE,
         );
         f.text(
-            bx + bw - f.text_width(2.5, "9-POINT LAPLACIAN - DT 1.0"),
+            bx + bw - f.text_width(2.0, "9-POINT LAPLACIAN - DT 1.0"),
             26.0,
-            2.5,
+            2.0,
             "9-POINT LAPLACIAN - DT 1.0",
             gui::Color::GRAY,
         );

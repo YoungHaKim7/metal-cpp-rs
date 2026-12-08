@@ -219,14 +219,14 @@ fn main() {
 
         f.text_center(
             f.width * 0.5,
-            20.0,
+            WALL + 8.0,
             4.0,
             "044 - BILLIARDS",
             gui::Color::WHITE,
         );
         f.text(
             f.width - 130.0,
-            26.0,
+            WALL + 14.0,
             2.5,
             &format!("BALLS: {}", table.balls.len()),
             gui::Color::GRAY,

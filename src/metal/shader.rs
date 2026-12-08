@@ -111,7 +111,7 @@ impl MTLLibrary {
             constantValues.as_raw(),
             &mut err,
         );
-        *error = Strong::from_transfer(err);
+        *error = Strong::from_retain(err);
         Strong::from_transfer(function)
     }
 
@@ -131,7 +131,7 @@ impl MTLLibrary {
             descriptor.as_raw(),
             &mut err,
         );
-        *error = Strong::from_transfer(err);
+        *error = Strong::from_retain(err);
         Strong::from_transfer(function)
     }
 }
