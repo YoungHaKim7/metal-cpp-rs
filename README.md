@@ -289,6 +289,8 @@ definitions), `Foundation/NSPrivate.hpp` (195), `QuartzCore/CAPrivate.hpp`
 - https://github.com/servo/core-foundation-rs
 
 # 외국 사람이 만든 안정적 버젼Metal-Rust
+- 완성도 높음 Rust bindings for Apple frameworks
+  - https://github.com/yury/cidre
 - Safe Rust bindings for Apple's Metal framework
   - https://github.com/doom-fish/apple-metal-rs
 - safe rust code
