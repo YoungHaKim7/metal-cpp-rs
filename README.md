@@ -285,9 +285,29 @@ definitions), `Foundation/NSPrivate.hpp` (195), `QuartzCore/CAPrivate.hpp`
 (22), and the public class headers. Upstream is Apache-2.0; see
 `LICENSE.txt` in the upstream repository.
 
+# Rust bindings to Core Foundation and other low level libraries on Mac OS X and iOS
+- https://github.com/servo/core-foundation-rs
+
 # 외국 사람이 만든 안정적 버젼Metal-Rust
 - Safe Rust bindings for Apple's Metal framework
   - https://github.com/doom-fish/apple-metal-rs
 - safe rust code
   - https://github.com/gamesir-labs/Metal-Rust
 
+- https://github.com/jasonherald/metal.rs
+
+# Rust ML(Metal)
+- Rust compute kernels on Apple GPUs: compiles rustc MIR to Metal Shading Language, with typed launches from stable Rust (early alpha)
+  - https://github.com/rust-dd/metal-oxide
+- Production-quality Rust ML crate for Apple Silicon - LoRA training, inference, and text generation using Candle with Metal backend
+  - https://github.com/GarthDB/metal-candle
+
+## Object-c(Rust)
+- Bindings to Apple frameworks in Rust
+  - https://github.com/madsmtm/objc2
+
+## Deprecated Rust bindings for Metal
+- https://github.com/gfx-rs/metal-rs
+
+## A cross-platform, safe, pure-Rust graphics API. 
+- https://github.com/gfx-rs/wgpu
