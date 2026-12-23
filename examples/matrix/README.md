@@ -1,3 +1,9 @@
+# 회전변환행렬(Rotation_matrix)
+
+- https://ko.wikipedia.org/wiki/%ED%9A%8C%EC%A0%84%EB%B3%80%ED%99%98%ED%96%89%EB%A0%AC
+- 영문
+  - https://en.wikipedia.org/wiki/Rotation_matrix
+
 # `examples/matrix`
 
 Standalone interactive **2-D Linear Transformation Explorer**: explore how
