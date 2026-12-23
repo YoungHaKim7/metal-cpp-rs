@@ -22,9 +22,10 @@ use std::f32::consts::FRAC_PI_2;
 use std::ops::{Add, Div, Mul, Neg, Sub};
 
 use crate::{
+    DIM, Plot, Ui, arrow, formula, grid,
     gui::{Color, Frame},
+    handle, polyline, seg, through,
     trigonometry::rad_to_deg,
-    arrow, formula, grid, handle, polyline, seg, Plot, Ui, DIM,
 };
 
 /// The parallelogram in the cross-product picture.
@@ -164,6 +165,31 @@ impl Sub for Vec2 {
     }
 }
 
+/// No up/down option on this page.
+pub fn option(_mode: usize) -> Option<(&'static str, &'static [&'static str])> {
+    None
+}
+
+/// The two vectors a fresh copy of the page starts with.
+pub fn points() -> Vec<Vec2> {
+    vec![Vec2::new(5.0, 1.5), Vec2::new(1.5, 4.0)]
+}
+
+/// No slider on this page.
+pub fn slider(_mode: usize) -> &'static str {
+    ""
+}
+
+/// Both vectors are draggable in every mode.
+pub fn used(_mode: usize) -> u16 {
+    0b11
+}
+
+/// The world rectangle, the same in every mode.
+pub fn world(_mode: usize) -> [Vec2; 2] {
+    [Vec2::new(-7.0, -6.5), Vec2::new(7.0, 7.0)]
+}
+
 /// Page — two draggable vectors and what the four products do with them.
 pub fn page(f: &mut Frame, plot: &Plot, pts: &mut [Vec2], ui: &mut Ui) {
     let (a, b) = (pts[0], pts[1]);
@@ -194,12 +220,7 @@ pub(crate) fn near(a: Vec2, b: Vec2) -> bool {
 
 /// Mode 2 — the parallelogram whose area is the cross product.
 fn area(f: &mut Frame, plot: &Plot, a: Vec2, b: Vec2) {
-    let (o, sa, sb, sab) = (
-        plot.pt(Vec2::ZERO),
-        plot.pt(a),
-        plot.pt(b),
-        plot.pt(a + b),
-    );
+    let (o, sa, sb, sab) = (plot.pt(Vec2::ZERO), plot.pt(a), plot.pt(b), plot.pt(a + b));
     f.tri(o, sa, sab, SHADE);
     f.tri(o, sab, sb, SHADE);
     let cross = a.cross(b);
@@ -217,8 +238,8 @@ fn area(f: &mut Frame, plot: &Plot, a: Vec2, b: Vec2) {
             "AREA = |A| |B| SIN(TH) = |A X B|",
             "TRIANGLE (0, A, B) AREA = |A X B| / 2",
             "",
-            &format!("A X B = {cross:.3}").as_str(),
-            &format!("AREA = {:.3}", cross.abs()).as_str(),
+            &format!("A X B = {cross:.3}"),
+            &format!("AREA = {:.3}", cross.abs()),
         ],
     );
 }
@@ -227,10 +248,17 @@ fn area(f: &mut Frame, plot: &Plot, a: Vec2, b: Vec2) {
 fn mirror(f: &mut Frame, plot: &Plot, a: Vec2, b: Vec2) {
     let line = b.normalize();
     let mirrored = a.reflect(line.perp());
-    seg(f, plot, line * -30.0, line * 30.0, 2.5, DIM);
+    through(f, plot, Vec2::ZERO, line, 2.5, DIM);
     seg(f, plot, a, mirrored, 2.5, DIM);
     arrow(f, plot, Vec2::ZERO, mirrored, 5.0, Color::GREEN);
-    arrow(f, plot, Vec2::ZERO, a.rotated(FRAC_PI_2), 4.0, Color::ORANGE);
+    arrow(
+        f,
+        plot,
+        Vec2::ZERO,
+        a.rotated(FRAC_PI_2),
+        4.0,
+        Color::ORANGE,
+    );
     let (length, degrees) = (a.length(), rad_to_deg(a.angle()));
     formula(
         f,
@@ -245,7 +273,7 @@ fn mirror(f: &mut Frame, plot: &Plot, a: Vec2, b: Vec2) {
             "               X SIN A + Y COS A)",
             "PERP(V) = ROTATE(V, 90 DEG) = (-Y, X)",
             "",
-            &format!("|A| = {length:.3}   ANGLE(A) = {degrees:.1} DEG").as_str(),
+            &format!("|A| = {length:.3}   ANGLE(A) = {degrees:.1} DEG"),
             "> GREEN: A MIRRORED. ORANGE: A TURNED 90 DEGREES.",
         ],
     );
@@ -270,8 +298,8 @@ fn sum(f: &mut Frame, plot: &Plot, a: Vec2, b: Vec2) {
             "> A - B (ORANGE) RUNS FROM THE TIP OF B TO THE TIP",
             "> OF A, SO |A - B| IS THE DISTANCE BETWEEN THEM.",
             "",
-            &format!("A + B = ({:.2}, {:.2})", total.x, total.y).as_str(),
-            &format!("|A - B| = {:.3}", a.dist(b)).as_str(),
+            &format!("A + B = ({:.2}, {:.2})", total.x, total.y),
+            &format!("|A - B| = {:.3}", a.dist(b)),
         ],
     );
 }
@@ -283,7 +311,13 @@ fn projection(f: &mut Frame, plot: &Plot, a: Vec2, b: Vec2) {
     // A small square marks the right angle where the shadow lands.
     let out = (a - shadow).normalize() * 0.22;
     let along = onto * 0.22;
-    polyline(f, plot, &[shadow + along, shadow + along + out, shadow + out], 2.0, Color::MAGENTA);
+    polyline(
+        f,
+        plot,
+        &[shadow + along, shadow + along + out, shadow + out],
+        2.0,
+        Color::MAGENTA,
+    );
     seg(f, plot, a, shadow, 2.5, DIM);
     arrow(f, plot, Vec2::ZERO, shadow, 5.0, Color::MAGENTA);
     let (dot, degrees) = (a.dot(b), rad_to_deg(a.angle_to(b)));
@@ -297,8 +331,8 @@ fn projection(f: &mut Frame, plot: &Plot, a: Vec2, b: Vec2) {
             "> (A . B / |B|^2) B IS THE PROJECTION OF A ONTO",
             "> THE LINE OF B (MAGENTA): THE SHADOW OF A ON B.",
             "",
-            &format!("A . B = {dot:.3}").as_str(),
-            &format!("TH = {degrees:.1} DEG").as_str(),
+            &format!("A . B = {dot:.3}"),
+            &format!("TH = {degrees:.1} DEG"),
             "",
             "> POSITIVE: THEY POINT THE SAME WAY.",
             "> ZERO: PERPENDICULAR. NEGATIVE: OPPOSED.",

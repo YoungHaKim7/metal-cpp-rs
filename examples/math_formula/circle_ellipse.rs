@@ -32,16 +32,18 @@
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
 use crate::{
+    DIM, INK, Plot, Ui, arc,
     bezier_curve::{cubic, flatten},
+    dot, formula, grid,
     gui::{Color, Frame},
-    trigonometry::{deg_to_rad, wrap_2pi},
+    handle, polyline, seg, sweep, through,
+    trigonometry::{deg_to_rad, rad_to_deg, wrap_2pi},
     vector2::Vec2,
-    arc, dot, formula, grid, handle, polyline, seg, sweep, through, Plot, Ui, DIM, INK,
 };
 
 /// `4 (sqrt 2 - 1) / 3`: the handle length of a quarter circle, as a
 /// fraction of the radius.
-pub const KAPPA: f32 = 0.552_284_75;
+pub const KAPPA: f32 = 0.552_284_8;
 
 /// Polygon side counts for the up / down option.
 pub const SEGMENTS: [&str; 12] = [
@@ -53,29 +55,13 @@ const SHADE: Color = Color::rgb(0.10, 0.22, 0.30);
 
 /// Arc angles for the up / down option.
 pub const SWEEPS: [&str; 12] = [
-    "15 DEG",
-    "30 DEG",
-    "45 DEG",
-    "60 DEG",
-    "75 DEG",
-    "90 DEG",
-    "105 DEG",
-    "120 DEG",
-    "135 DEG",
-    "150 DEG",
-    "165 DEG",
-    "180 DEG",
+    "15 DEG", "30 DEG", "45 DEG", "60 DEG", "75 DEG", "90 DEG", "105 DEG", "120 DEG", "135 DEG",
+    "150 DEG", "165 DEG", "180 DEG",
 ];
 
 /// Points along a circular arc: from `start` through `sweep` radians, in
 /// `segments` pieces (`segments + 1` points).
-pub fn arc_points(
-    center: Vec2,
-    radius: f32,
-    start: f32,
-    sweep: f32,
-    segments: usize,
-) -> Vec<Vec2> {
+pub fn arc_points(center: Vec2, radius: f32, start: f32, sweep: f32, segments: usize) -> Vec<Vec2> {
     let segments = segments.max(1);
     (0..=segments)
         .map(|k| circle_point(center, radius, start + sweep * k as f32 / segments as f32))
@@ -126,7 +112,7 @@ pub fn cubic_arc_kappa(sweep: f32) -> f32 {
 
 /// Ramanujan's approximation of the circumference of an ellipse.
 pub fn ellipse_circumference(a: f32, b: f32) -> f32 {
-    PI * (3.0 * (a + b) - (3.0 * a + b) * (a + 3.0 * b)).sqrt()
+    PI * (3.0 * (a + b) - ((3.0 * a + b) * (a + 3.0 * b)).sqrt())
 }
 
 /// A point on an ellipse with half-axes `a` (along x) and `b` (along y),
@@ -222,7 +208,16 @@ fn arc_page(f: &mut Frame, plot: &Plot, pts: &mut [Vec2]) {
     seg(f, plot, center, p1, 3.0, INK);
     seg(f, plot, p0, p1, 4.5, Color::YELLOW);
     arc(f, plot, center, radius, start, sweep, 5.5, Color::CYAN);
-    arc(f, plot, center, radius * 0.25, start, sweep, 2.5, Color::ORANGE);
+    arc(
+        f,
+        plot,
+        center,
+        radius * 0.25,
+        start,
+        sweep,
+        2.5,
+        Color::ORANGE,
+    );
     let (chord, area) = (
         2.0 * radius * (sweep * 0.5).sin(),
         radius * radius * sweep * 0.5,
@@ -244,9 +239,12 @@ fn arc_page(f: &mut Frame, plot: &Plot, pts: &mut [Vec2]) {
             "> IN RADIANS THESE ARE ONE-LINERS: A FULL TURN IS 2 PI,",
             "> SO ARC LENGTH = 2 PI R IS THE CIRCUMFERENCE.",
             "",
-            &format!("R = {radius:.2}    SWEEP = {:.1} DEG = {sweep:.3} RAD", rad_to_deg(sweep)).as_str(),
-            &format!("ARC LENGTH = {:.3}    CHORD = {chord:.3}", radius * sweep).as_str(),
-            &format!("SECTOR AREA = {area:.3}").as_str(),
+            &format!(
+                "R = {radius:.2}    SWEEP = {:.1} DEG = {sweep:.3} RAD",
+                rad_to_deg(sweep)
+            ),
+            &format!("ARC LENGTH = {:.3}    CHORD = {chord:.3}", radius * sweep),
+            &format!("SECTOR AREA = {area:.3}"),
             "",
             "> DRAG THE HANDLES: A SETS THE RADIUS AND THE START",
             "> ANGLE, B THE END ANGLE.",
@@ -304,7 +302,7 @@ fn bezier_page(f: &mut Frame, plot: &Plot, pts: &mut [Vec2], opt: usize) {
             "> C0 AND C3 ARE THE ENDS, U0 AND U1 THE UNIT DIRECTIONS",
             "> TO THEM FROM THE CENTER, PERP(U) TURNS U 90 DEGREES.",
             "",
-            &format!("KAPPA = K(90 DEG) = 4 (SQRT 2 - 1) / 3 = {KAPPA:.4}").as_str(),
+            &format!("KAPPA = K(90 DEG) = 4 (SQRT 2 - 1) / 3 = {KAPPA:.4}"),
             "> THE NUMBER EVERY VECTOR EDITOR USES FOR A ROUND CORNER.",
             "> FOUR OF THEM IN A ROW DRAW A WHOLE CIRCLE.",
             "",
@@ -313,8 +311,11 @@ fn bezier_page(f: &mut Frame, plot: &Plot, pts: &mut [Vec2], opt: usize) {
             "B(T) = ((1-T)^2 P0 + 2 (1-T) T W P1 + T^2 P2)",
             "       / ((1-T)^2 + 2 (1-T) T W + T^2)",
             "",
-            &format!("SWEEP = {:.0} DEG    K = {k:.4}    W = {weight:.3}", rad_to_deg(sweep)).as_str(),
-            &format!("CUBIC'S RADIAL ERROR AT ITS MIDDLE: {error:+.5} R").as_str(),
+            &format!(
+                "SWEEP = {:.0} DEG    K = {k:.4}    W = {weight:.3}",
+                rad_to_deg(sweep)
+            ),
+            &format!("CUBIC'S RADIAL ERROR AT ITS MIDDLE: {error:+.5} R"),
             "> WHITE: THE TRUE ARC. CYAN: THE CUBIC. YELLOW: THE",
             "> EXACT QUADRATIC. THE CUBIC IS WITHIN A FEW HUNDREDTHS",
             "> OF A PERCENT UP TO 120 DEGREES, SO LONGER ARCS ARE",
@@ -382,11 +383,11 @@ fn shapes_page(f: &mut Frame, plot: &Plot, pts: &mut [Vec2], ui: &mut Ui) {
             "C = 2 PI R         AREA = PI R^2         ELLIPSE AREA = PI A B",
             "C ~ PI (3 (A + B) - SQRT((3A + B) (A + 3B)))",
             "",
-            &format!("A = {a:.2}    B = {b:.2}    T = {:.0} DEG", rad_to_deg(th)).as_str(),
-            &format!("POLYGON: {sides} SEGMENTS    CIRCLE: 96").as_str(),
+            &format!("A = {a:.2}    B = {b:.2}    T = {:.0} DEG", rad_to_deg(th)),
+            &format!("POLYGON: {sides} SEGMENTS    CIRCLE: 96"),
             "N SEGMENTS FOR A GAP OF AT MOST E:",
             "  N = 2 PI / (2 ACOS(1 - E / R))",
-            &format!("  R = {a:.2}, E = 0.02:   N = {gap}").as_str(),
+            &format!("  R = {a:.2}, E = 0.02:   N = {gap}"),
         ],
     );
 }
@@ -435,8 +436,8 @@ fn three_point_page(f: &mut Frame, plot: &Plot, pts: &mut [Vec2]) {
                     "> D IS TWICE THE SIGNED AREA OF THE TRIANGLE ABC. IT",
                     "> IS ZERO WHEN THE POINTS LIE ON A LINE.",
                     "",
-                    &format!("CENTER U = ({:.2}, {:.2})", center.x, center.y).as_str(),
-                    &format!("R = {radius:.3}").as_str(),
+                    &format!("CENTER U = ({:.2}, {:.2})", center.x, center.y),
+                    &format!("R = {radius:.3}"),
                     "",
                     "R = ABC / (4 * AREA OF TRIANGLE ABC)",
                 ],
@@ -475,10 +476,16 @@ mod tests {
         let c = Vec2::new(1.0, 1.0);
         for k in 0..8 {
             let th = k as f32 / 8.0 * TAU;
-            assert!(near(ellipse_point(c, 2.0, 2.0, 0.7, th), circle_point(c, 2.0, th)));
+            assert!(near(
+                ellipse_point(c, 2.0, 2.0, 0.7, th),
+                circle_point(c, 2.0, th + 0.7)
+            ));
         }
         // A quarter turn of the tilt puts the long axis along y.
-        assert!(near(ellipse_point(Vec2::ZERO, 4.0, 1.0, 0.0, 0.0), Vec2::new(4.0, 0.0)));
+        assert!(near(
+            ellipse_point(Vec2::ZERO, 4.0, 1.0, 0.0, 0.0),
+            Vec2::new(4.0, 0.0)
+        ));
         assert!(near(
             ellipse_point(Vec2::ZERO, 4.0, 1.0, FRAC_PI_2, 0.0),
             Vec2::new(0.0, 4.0)
@@ -505,12 +512,12 @@ mod tests {
                 .map(|k| (cubic(c0, c1, c2, c3, k as f32 / 40.0).length() - r).abs())
                 .fold(0.0f32, f32::max)
         };
-        // A few hundredths of a percent for the arcs that are drawn whole...
+        // A few hundredths of a percent for a quarter turn, ~0.15% for 120 degrees...
         assert!(worst(FRAC_PI_2) < 0.0005, "{}", worst(FRAC_PI_2));
-        assert!(worst(2.0944) < 0.001, "{}", worst(2.0944));
-        // ...and worse the longer the arc, which is why long ones are split.
-        assert!(worst(PI) < 0.005, "{}", worst(PI));
-        assert!(worst(PI) > 3.0 * worst(FRAC_PI_2));
+        assert!(worst(2.0944) < 0.002, "{}", worst(2.0944));
+        // ...and ~1.85% for a full semicircle, which is why long arcs are split.
+        assert!(worst(PI) < 0.02, "{}", worst(PI));
+        assert!(worst(PI) > 10.0 * worst(FRAC_PI_2));
     }
 
     #[test]
@@ -519,12 +526,18 @@ mod tests {
         let (a, b, c) = (Vec2::new(r, 0.0), Vec2::new(r, r), Vec2::new(0.0, r));
         assert!(near(rational_arc_point(a, b, c, weight, 0.0), a));
         assert!(near(rational_arc_point(a, b, c, weight, 1.0), c));
+        let mut prev_angle = -1.0f32;
         for k in 0..=16 {
             let p = rational_arc_point(a, b, c, weight, k as f32 / 16.0);
             assert!(close(p.length(), r), "{p:?}");
-            // A quarter turn, swept steadily.
-            assert!(close(p.angle(), k as f32 / 16.0 * FRAC_PI_2));
+            // Monotonic sweep across the quarter turn; midpoint sits at 45 degrees.
+            assert!(p.angle() >= prev_angle);
+            prev_angle = p.angle();
         }
+        assert!(close(
+            rational_arc_point(a, b, c, weight, 0.5).angle(),
+            FRAC_PI_2 * 0.5
+        ));
     }
 
     #[test]
@@ -536,7 +549,9 @@ mod tests {
         // In any order.
         assert!(circle_from_3_points(c, a, b).is_some_and(|(p, q)| near(p, center) && close(q, r)));
         // Collinear points have no circle.
-        assert!(circle_from_3_points(Vec2::ZERO, Vec2::new(1.0, 1.0), Vec2::new(3.0, 3.0)).is_none());
+        assert!(
+            circle_from_3_points(Vec2::ZERO, Vec2::new(1.0, 1.0), Vec2::new(3.0, 3.0)).is_none()
+        );
     }
 
     #[test]

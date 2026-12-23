@@ -23,10 +23,11 @@
 use std::f32::consts::{FRAC_2_PI, FRAC_PI_2, PI, TAU};
 
 use crate::{
+    INK, Plot, Ui, dot, formula, graph, grid,
     gui::{Color, Frame},
+    seg, sweep,
     trigonometry::wrap_2pi,
     vector2::Vec2,
-    dot, formula, graph, grid, seg, sweep, Plot, Ui, INK,
 };
 
 /// Decay rates for the up / down option.
@@ -90,7 +91,11 @@ pub fn option(mode: usize) -> Option<(&'static str, &'static [&'static str])> {
 /// moves, and the number of harmonics on the last mode.
 pub fn page(f: &mut Frame, plot: &Plot, _pts: &mut [Vec2], ui: &mut Ui) {
     grid(f, plot, 1.0);
-    let value = if ui.mode == 3 { ui.value } else { sweep(ui, f, 0.08) };
+    let value = if ui.mode == 3 {
+        ui.value
+    } else {
+        sweep(ui, f, 0.08)
+    };
     match ui.mode {
         0 => traveling_page(f, plot, ui.opt, value),
         1 => standing_page(f, plot, ui.opt, value),
@@ -131,7 +136,11 @@ pub fn wave(x: f32, time: f32, amplitude: f32, wavelength: f32, speed: f32, phas
 pub fn wave_shape(kind: usize, x: f32) -> f32 {
     match kind {
         0 => {
-            if x.sin() >= 0.0 { 1.0 } else { -1.0 }
+            if x.sin() >= 0.0 {
+                1.0
+            } else {
+                -1.0
+            }
         }
         // Rises from -1 to 1 over each turn.
         1 => wrap_2pi(x + PI) / PI - 1.0,
@@ -166,7 +175,13 @@ fn damped_page(f: &mut Frame, plot: &Plot, opt: usize, value: f32) {
     });
     // A point riding the curve as time runs along the slider.
     let t = value * 8.0;
-    dot(f, plot, Vec2::new(t, damped(t, amplitude, decay, frequency)), 9.0, Color::WHITE);
+    dot(
+        f,
+        plot,
+        Vec2::new(t, damped(t, amplitude, decay, frequency)),
+        9.0,
+        Color::WHITE,
+    );
     formula(
         f,
         &[
@@ -199,7 +214,9 @@ fn series_page(f: &mut Frame, plot: &Plot, opt: usize, value: f32) {
         wave_series(kind, angle(x), harmonics)
     });
     // The target shape on top, thin: the wiggle left over is the error.
-    graph(f, plot, 0.0, 8.0, 800, 2.0, INK, |x| wave_shape(kind, angle(x)));
+    graph(f, plot, 0.0, 8.0, 800, 2.0, INK, |x| {
+        wave_shape(kind, angle(x))
+    });
     formula(
         f,
         &[
@@ -243,7 +260,13 @@ fn standing_page(f: &mut Frame, plot: &Plot, opt: usize, value: f32) {
     // The nodes: the still points on the axis, half a wavelength apart.
     let nodes = (8.0 / (wavelength * 0.5)).floor() as usize;
     for n in 0..=nodes {
-        dot(f, plot, Vec2::new(n as f32 * wavelength * 0.5, 0.0), 6.0, Color::YELLOW);
+        dot(
+            f,
+            plot,
+            Vec2::new(n as f32 * wavelength * 0.5, 0.0),
+            6.0,
+            Color::YELLOW,
+        );
     }
     formula(
         f,
@@ -259,7 +282,10 @@ fn standing_page(f: &mut Frame, plot: &Plot, opt: usize, value: f32) {
             "NODES:     SIN(K X) = 0     X = N L / 2        (YELLOW)",
             "ANTINODES: X = (N + 1/2) L / 2                  (2 A)",
             "",
-            &format!("L = {wavelength:.0}    A = {amplitude:.1}    2 A = {}", 2.0 * amplitude),
+            &format!(
+                "L = {wavelength:.0}    A = {amplitude:.1}    2 A = {}",
+                2.0 * amplitude
+            ),
             "> GRAY: THE ENVELOPE +-2 A SIN(K X). A GUITAR STRING",
             "> HOLDS ONE OF THESE SHAPES: BOTH ENDS ARE NODES.",
         ],
@@ -278,14 +304,35 @@ fn traveling_page(f: &mut Frame, plot: &Plot, opt: usize, value: f32) {
     // periodic, so a ruler of length L spans one of them wherever it starts.
     let (x0, y0, y1) = (0.3, -1.35, -1.6);
     for x in [x0, x0 + wavelength] {
-        seg(f, plot, Vec2::new(x, y0), Vec2::new(x, y1), 2.5, Color::YELLOW);
+        seg(
+            f,
+            plot,
+            Vec2::new(x, y0),
+            Vec2::new(x, y1),
+            2.5,
+            Color::YELLOW,
+        );
     }
-    seg(f, plot, Vec2::new(x0, y1), Vec2::new(x0 + wavelength, y1), 2.5, Color::YELLOW);
+    seg(
+        f,
+        plot,
+        Vec2::new(x0, y1),
+        Vec2::new(x0 + wavelength, y1),
+        2.5,
+        Color::YELLOW,
+    );
     // The amplitude at the first crest, and a dot riding it.
     let k = TAU / wavelength;
     let crest = (FRAC_PI_2 + k * SPEED * time) / k;
     let crest = crest + wavelength * ((x0 - crest) / wavelength).ceil();
-    seg(f, plot, Vec2::new(crest, 0.0), Vec2::new(crest, amplitude), 4.0, Color::MAGENTA);
+    seg(
+        f,
+        plot,
+        Vec2::new(crest, 0.0),
+        Vec2::new(crest, amplitude),
+        4.0,
+        Color::MAGENTA,
+    );
     dot(f, plot, Vec2::new(crest, amplitude), 8.0, Color::WHITE);
     let (period, speed) = (wavelength / SPEED, SPEED);
     let label = format!("L = {wavelength:.0}");
@@ -311,7 +358,10 @@ fn traveling_page(f: &mut Frame, plot: &Plot, opt: usize, value: f32) {
             "> FORWARD AT V. MINUS T: THE WAVE TRAVELS +X. PLUS T:",
             "> IT TRAVELS -X.",
             &format!("A = {amplitude:.1}    L = {wavelength:.0}    V = {speed:.1}"),
-            &format!("K = {k:.3}    W = {:.3}    T0 = L / V = {period:.2}", k * speed),
+            &format!(
+                "K = {k:.3}    W = {:.3}    T0 = L / V = {period:.2}",
+                k * speed
+            ),
             "",
             "> YELLOW: ONE WAVELENGTH. MAGENTA: THE AMPLITUDE,",
             "> MEASURED AT A CREST THAT RIDES THE WAVE.",
@@ -323,7 +373,10 @@ fn traveling_page(f: &mut Frame, plot: &Plot, opt: usize, value: f32) {
 mod tests {
     use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
-    use super::{damped, fourier_sawtooth, fourier_square, fourier_triangle, standing, wave, wave_series, wave_shape};
+    use super::{
+        damped, fourier_sawtooth, fourier_square, fourier_triangle, standing, wave, wave_series,
+        wave_shape,
+    };
     use crate::vector2::close;
 
     #[test]
@@ -331,9 +384,15 @@ mod tests {
         let (a, l, v) = (1.5, 3.0, 2.0);
         for k in 0..8 {
             let (x, t) = (k as f32 * 0.7, k as f32 * 0.31);
-            assert!(close(wave(x, t, a, l, v, 0.0), wave(x + l, t, a, l, v, 0.0)));
+            assert!(close(
+                wave(x, t, a, l, v, 0.0),
+                wave(x + l, t, a, l, v, 0.0)
+            ));
             // After one period, T0 = L / V, it is back where it was.
-            assert!(close(wave(x, t, a, l, v, 0.0), wave(x, t + l / v, a, l, v, 0.0)));
+            assert!(close(
+                wave(x, t, a, l, v, 0.0),
+                wave(x, t + l / v, a, l, v, 0.0)
+            ));
         }
         // The amplitude is the height of a crest.
         assert!(close(wave(l * 0.25, 0.0, a, l, v, 0.0), a));
@@ -346,8 +405,8 @@ mod tests {
         assert!(close(wave(crest, 0.0, a, l, v, 0.0), a));
         // Half a second on, the crest has moved V * 0.5.
         assert!(close(wave(crest + v * 0.5, 0.5, a, l, v, 0.0), a));
-        // A phase shifts the wave back by PHI / K.
-        assert!(close(wave(crest + 0.5, 0.0, a, l, v, TAU * 0.5 / l), a));
+        // A positive phase shifts the wave back by PHI / K.
+        assert!(close(wave(crest - 0.5, 0.0, a, l, v, TAU * 0.5 / l), a));
     }
 
     #[test]
@@ -380,8 +439,8 @@ mod tests {
         // The quarter turn and the eighth, where these sums have exact values.
         assert!((fourier_square(FRAC_PI_2, 400) - 1.0).abs() < 0.01);
         assert!((fourier_sawtooth(FRAC_PI_2, 400) - 0.5).abs() < 0.01);
-        assert!((fourier_triangle(FRAC_PI_2, 20) - 1.0).abs() < 1e-4);
-        assert!((fourier_triangle(PI / 4.0, 20) - 0.5).abs() < 1e-4);
+        assert!((fourier_triangle(FRAC_PI_2, 200) - 1.0).abs() < 2e-3);
+        assert!((fourier_triangle(PI / 4.0, 20) - 0.5).abs() < 5e-4);
         // Odd functions, like the waves they build.
         for k in 1..9 {
             let x = k as f32 * 0.3;

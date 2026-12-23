@@ -14,6 +14,8 @@
 //! page's mode, UP / DOWN change its option, the round handles and the
 //! slider drag, `R` puts the handles back and ESC quits.
 
+#![allow(dead_code)]
+
 #[path = "../gui/mod.rs"]
 mod gui;
 
@@ -26,7 +28,7 @@ mod trigonometry;
 mod vector2;
 mod wave;
 
-use gui::{self, Color, Frame};
+use gui::{Color, Frame};
 use vector2::Vec2;
 
 const ACCENT: Color = Color::rgb(0.30, 0.62, 1.0);
@@ -57,137 +59,94 @@ const PAGES: [Page; 8] = [
         tab: "BEZIER",
         title: "BEZIER CURVES",
         modes: ["QUADRATIC", "CUBIC", "DE CASTELJAU", "SPLIT + LENGTH"],
-        option: None,
-        slider: "T",
-        points: || {
-            vec![
-                Vec2::new(1.0, 1.5),
-                Vec2::new(2.5, 8.5),
-                Vec2::new(8.5, 8.5),
-                Vec2::new(10.5, 1.5),
-            ]
-        },
-        used: [0b0111, 0b1111, 0b1111, 0b1111],
-        world: |_| [Vec2::new(-1.0, -1.0), Vec2::new(11.5, 10.0)],
+        option: bezier_curve::option,
+        slider: bezier_curve::slider,
+        points: bezier_curve::points,
+        used: bezier_curve::used,
+        world: bezier_curve::world,
         page: bezier_curve::page,
     },
     Page {
         tab: "SPLINE",
         title: "SPLINE CURVES",
         modes: ["CATMULL-ROM", "NATURAL CUBIC", "B-SPLINE", "CHAIKIN"],
-        option: Some(("KNOT SPACING", &spline_curve::SPACINGS)),
-        slider: "DOT",
-        points: || {
-            vec![
-                Vec2::new(1.0, 2.0),
-                Vec2::new(3.0, 8.0),
-                Vec2::new(5.5, 3.0),
-                Vec2::new(8.0, 8.5),
-                Vec2::new(10.0, 2.0),
-                Vec2::new(12.0, 6.0),
-            ]
-        },
-        used: [0b11_1111; 4],
-        world: |_| [Vec2::new(-1.0, -1.0), Vec2::new(13.5, 10.0)],
+        option: spline_curve::option,
+        slider: spline_curve::slider,
+        points: spline_curve::points,
+        used: spline_curve::used,
+        world: spline_curve::world,
         page: spline_curve::page,
     },
     Page {
         tab: "CIRCLE",
         title: "CIRCLES, ELLIPSES AND ARCS",
         modes: ["CIRCLE + ELLIPSE", "ARC", "BEZIER ARC", "3-POINT CIRCLE"],
-        option: Some(("STEP", &circle_ellipse::STEPS)),
-        slider: "ANGLE",
-        points: || {
-            vec![
-                Vec2::new(0.0, 0.0),
-                Vec2::new(4.0, 2.5),
-                Vec2::new(-1.32, 2.11),
-            ]
-        },
-        used: [0b0111, 0b0111, 0b0001, 0b0111],
-        world: |_| [Vec2::new(-7.0, -6.5), Vec2::new(7.0, 6.5)],
+        option: circle_ellipse::option,
+        slider: circle_ellipse::slider,
+        points: circle_ellipse::points,
+        used: circle_ellipse::used,
+        world: circle_ellipse::world,
         page: circle_ellipse::page,
     },
     Page {
         tab: "WAVE",
         title: "WAVES",
         modes: ["TRAVELING", "STANDING", "DAMPED", "FOURIER SERIES"],
-        option: Some(("LEVEL", &wave::LEVELS)),
-        slider: "PHASE",
-        points: || vec![],
-        used: [0; 4],
-        world: |_| [Vec2::new(-0.4, -2.4), Vec2::new(8.4, 2.4)],
+        option: wave::option,
+        slider: wave::slider,
+        points: wave::points,
+        used: wave::used,
+        world: wave::world,
         page: wave::page,
     },
     Page {
         tab: "EASING",
         title: "EASING",
         modes: ["ALL", "EASE IN", "EASE OUT", "EASE IN-OUT"],
-        option: Some(("CURVE", &easing::NAMES)),
-        slider: "TIME",
-        points: || vec![],
-        used: [0; 4],
-        world: |_| [Vec2::new(-0.25, -0.6), Vec2::new(1.25, 1.5)],
+        option: easing::option,
+        slider: easing::slider,
+        points: easing::points,
+        used: easing::used,
+        world: easing::world,
         page: easing::page,
     },
     Page {
         tab: "TRIG",
         title: "TRIGONOMETRY",
         modes: ["UNIT CIRCLE", "TANGENT", "TRIANGLE", "CIRCLE TO WAVE"],
-        option: None,
-        slider: "ANGLE",
-        points: || {
-            vec![
-                Vec2::new(0.8, 0.6),
-                Vec2::new(4.0, 0.0),
-                Vec2::new(1.5, 3.0),
-            ]
-        },
-        used: [0b0001, 0b0001, 0b0111, 0],
-        world: |mode| match mode {
-            2 => [Vec2::new(-1.0, -1.2), Vec2::new(5.6, 4.2)],
-            3 => [Vec2::new(-4.4, -3.7), Vec2::new(4.4, 2.6)],
-            _ => [Vec2::new(-1.7, -1.6), Vec2::new(1.7, 1.6)],
-        },
+        option: trigonometry::option,
+        slider: trigonometry::slider,
+        points: trigonometry::points,
+        used: trigonometry::used,
+        world: trigonometry::world,
         page: trigonometry::page,
     },
     Page {
         tab: "VECTOR",
         title: "2-D VECTORS",
         modes: ["ADD + SUB", "DOT", "CROSS", "REFLECT + ROTATE"],
-        option: None,
-        slider: "",
-        points: || {
-            vec![Vec2::new(5.0, 1.5), Vec2::new(1.5, 4.0)]
-        },
-        used: [0b11; 4],
-        world: |_| [Vec2::new(-7.0, -6.5), Vec2::new(7.0, 7.0)],
+        option: vector2::option,
+        slider: vector2::slider,
+        points: vector2::points,
+        used: vector2::used,
+        world: vector2::world,
         page: vector2::page,
     },
     Page {
         tab: "GEOMETRY",
         title: "GEOMETRY",
         modes: ["DISTANCE", "INTERSECTION", "CIRCLES", "TRIANGLE"],
-        option: None,
-        slider: "",
-        points: || {
-            vec![
-                Vec2::new(3.0, 3.5),
-                Vec2::new(11.0, 5.0),
-                Vec2::new(6.0, 0.5),
-                Vec2::new(7.5, 6.5),
-                Vec2::new(6.0, 3.0),
-                Vec2::new(3.0, 2.0),
-                Vec2::new(5.0, 2.0),
-                Vec2::new(5.5, 3.0),
-                Vec2::new(7.0, 3.0),
-            ]
-        },
-        used: [0b1_0011, 0b1111, 0b11_1100_0011, 0b1_0111],
-        world: |_| [Vec2::new(-1.0, -1.0), Vec2::new(12.0, 9.0)],
+        option: geometry::option,
+        slider: geometry::slider,
+        points: geometry::points,
+        used: geometry::used,
+        world: geometry::world,
         page: geometry::page,
     },
 ];
+
+/// An up/down option label and its list of values.
+type OptionChoice = (&'static str, &'static [&'static str]);
 
 /// One sheet of the folder.
 struct Page {
@@ -195,14 +154,14 @@ struct Page {
     title: &'static str,
     /// What keys `1`-`4` pick.
     modes: [&'static str; 4],
-    /// What UP / DOWN cycles through (`None` = the page has no option).
-    option: Option<(&'static str, &'static [&'static str])>,
+    /// What UP / DOWN cycles through (`None` = the mode has no option).
+    option: fn(mode: usize) -> Option<OptionChoice>,
     /// Label of the slider under the plot (empty = no slider).
-    slider: &'static str,
+    slider: fn(mode: usize) -> &'static str,
     /// The handles a fresh copy of the page starts with.
     points: fn() -> Vec<Vec2>,
     /// Bit `i` set: handle `i` is shown and can be dragged in that mode.
-    used: [u16; 4],
+    used: fn(mode: usize) -> u16,
     /// The world rectangle each mode is drawn into.
     world: fn(mode: usize) -> [Vec2; 2],
     page: fn(&mut Frame, &Plot, &mut [Vec2], &mut Ui),
@@ -288,6 +247,7 @@ impl Ui {
 
 /// An arc of a circle: `center`, `radius`, from angle `start` through
 /// `sweep` radians (counter-clockwise).
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn arc(
     f: &mut Frame,
     plot: &Plot,
@@ -320,7 +280,12 @@ pub(crate) fn arrow(f: &mut Frame, plot: &Plot, from: Vec2, to: Vec2, width: f32
     let (head, half) = (18.0 / plot.scale, 7.0 / plot.scale);
     let side = dir.perp() * half;
     let back = to - dir * head;
-    f.tri(plot.pt(to), plot.pt(back + side), plot.pt(back - side), color);
+    f.tri(
+        plot.pt(to),
+        plot.pt(back + side),
+        plot.pt(back - side),
+        color,
+    );
 }
 
 /// A small filled dot at a world point.
@@ -332,19 +297,28 @@ pub(crate) fn dot(f: &mut Frame, plot: &Plot, p: Vec2, radius: f32, color: Color
 /// The formula panel on the left, one line under another: `# heading` is
 /// white, `> note` gray, anything else is a formula.
 pub(crate) fn formula(f: &mut Frame, lines: &[&str]) {
-    let mut y = ROW_Y + 6.0;
+    let x = MARGIN + 14.0;
+    let max_w = PLOT_X - 2.0 * MARGIN - 28.0;
+    let mut y = ROW_Y + 14.0;
     for &line in lines {
         let (text, size, color) = match line.split_once(' ') {
             Some(("#", rest)) => (rest, 3.2, Color::WHITE),
             Some((">", rest)) => (rest, 2.0, DIM),
             _ => (line, TEXT, INK),
         };
-        f.text(MARGIN, y, size, text, color);
-        y += 9.0 * size + 5.0;
+        let w = f.text_width(size, text);
+        let fitted = if w > max_w && w > 0.0 {
+            (size * max_w / w).max(1.0)
+        } else {
+            size
+        };
+        f.text(x, y, fitted, text, color);
+        y += 9.0 * fitted + 5.0;
     }
 }
 
 /// Sample `g` over `x0..=x1` and draw the graph as a polyline.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn graph(
     f: &mut Frame,
     plot: &Plot,
@@ -409,6 +383,48 @@ pub(crate) fn polyline(f: &mut Frame, plot: &Plot, pts: &[Vec2], width: f32, col
 pub(crate) fn seg(f: &mut Frame, plot: &Plot, a: Vec2, b: Vec2, width: f32, color: Color) {
     let (p, q) = (plot.pt(a), plot.pt(b));
     f.line(p.0, p.1, q.0, q.1, width, color);
+}
+
+/// The infinite line through `origin` along `dir`, clipped to the plot
+/// rectangle so it never streaks into the formula panel.
+pub(crate) fn through(
+    f: &mut Frame,
+    plot: &Plot,
+    origin: Vec2,
+    dir: Vec2,
+    width: f32,
+    color: Color,
+) {
+    let mut t_min = f32::NEG_INFINITY;
+    let mut t_max = f32::INFINITY;
+    for (o, d, lo, hi) in [
+        (origin.x, dir.x, plot.min.x, plot.max.x),
+        (origin.y, dir.y, plot.min.y, plot.max.y),
+    ] {
+        if d.abs() < 1e-9 {
+            if o < lo || o > hi {
+                return;
+            }
+        } else {
+            let mut t0 = (lo - o) / d;
+            let mut t1 = (hi - o) / d;
+            if t0 > t1 {
+                std::mem::swap(&mut t0, &mut t1);
+            }
+            t_min = t_min.max(t0);
+            t_max = t_max.min(t1);
+        }
+    }
+    if t_min <= t_max && t_min.is_finite() && t_max.is_finite() {
+        seg(
+            f,
+            plot,
+            origin + dir * t_min,
+            origin + dir * t_max,
+            width,
+            color,
+        );
+    }
 }
 
 /// Advance `ui.value` by `speed` per second, wrapping at 1, unless the
@@ -488,14 +504,13 @@ fn header(f: &mut Frame, current: usize) -> Option<usize> {
 }
 
 /// The key hints along the bottom.
-fn help(f: &mut Frame, page: &Page, opt: usize) {
-    let option = match page.option {
-        Some((name, values)) => format!("UP/DOWN {} = {} - ", name, values[opt]),
+fn help(f: &mut Frame, page: &Page, mode: usize, opt: usize) {
+    let option = match (page.option)(mode) {
+        Some((name, values)) => format!("UP/DOWN {} = {} - ", name, values[opt % values.len()]),
         None => String::new(),
     };
-    let line = format!(
-        "LEFT/RIGHT PAGE - 1-4 MODE - {option}DRAG THE HANDLES - R RESET - ESC QUIT"
-    );
+    let line =
+        format!("LEFT/RIGHT PAGE - 1-4 MODE - {option}DRAG THE HANDLES - R RESET - ESC QUIT");
     f.text(MARGIN, f.height - 34.0, 2.0, &line, DIM);
 }
 
@@ -547,13 +562,17 @@ fn main() {
 
         let page = &PAGES[current];
         let ui = &mut uis[current];
+        let prev_mode = ui.mode;
         if let Some(mode) = mode_row(f, page, ui.mode) {
             ui.mode = mode;
         }
         if let Some(mode) = DIGITS.iter().position(|k| f.input.key_pressed(*k)) {
             ui.mode = mode;
         }
-        if let Some((_, values)) = page.option {
+        if ui.mode != prev_mode {
+            ui.opt = 0;
+        }
+        if let Some((_, values)) = (page.option)(ui.mode) {
             let step = i32::from(f.input.key_pressed(gui::key::UP))
                 - i32::from(f.input.key_pressed(gui::key::DOWN));
             ui.opt = (ui.opt as i32 + step).rem_euclid(values.len() as i32) as usize;
@@ -573,16 +592,17 @@ fn main() {
 
         // The slider is read first, so the page sees the value being dragged to.
         ui.scrub = false;
-        if !page.slider.is_empty()
-            && let Some(value) = slider(f, ui, plot.x, slider_y, plot.w, page.slider)
+        let slider_label = (page.slider)(ui.mode);
+        if !slider_label.is_empty()
+            && let Some(value) = slider(f, ui, plot.x, slider_y, plot.w, slider_label)
         {
             ui.value = value;
             ui.scrub = true;
         }
 
         let pts = &mut points[current];
-        drag(f, &plot, pts, page.used[ui.mode], ui);
+        drag(f, &plot, pts, (page.used)(ui.mode), ui);
         (page.page)(f, &plot, pts, ui);
-        help(f, page, ui.opt);
+        help(f, page, ui.mode, ui.opt);
     });
 }

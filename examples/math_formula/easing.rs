@@ -27,9 +27,10 @@
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
 use crate::{
+    AXIS, DIM, INK, Plot, Ui, dot, formula, graph, grid,
     gui::{Color, Frame},
+    seg, sweep,
     vector2::Vec2,
-    dot, formula, graph, grid, seg, sweep, Plot, Ui, AXIS, DIM, INK,
 };
 
 /// The overshoot of the back curves, and `C1 + 1`.
@@ -64,6 +65,42 @@ const FORMULAS: [&str; 24] = [
     "F(T) = 1 - BOUNCE OUT(1 - T)",
     "F(T) = 7.5625 (T - D)^2 + H, IN FOUR PIECES\n      D = 0, 0.545, 0.818, 0.955      H = 0, 0.75, 0.9375, 0.984",
     "F(T) = (1 - BOUNCE OUT(1 - 2T)) / 2          FOR T < 1/2\n      (1 + BOUNCE OUT(2T - 1)) / 2            AFTER",
+];
+
+/// The ease-in curve names, in the order of `Easing::IN`.
+pub const IN_NAMES: [&str; 7] = [
+    "SINE IN",
+    "QUAD IN",
+    "CUBIC IN",
+    "EXPO IN",
+    "BACK IN",
+    "ELASTIC IN",
+    "BOUNCE IN",
+];
+
+/// The ease-in-out curve names, in the order of `Easing::IN_OUT`.
+pub const IN_OUT_NAMES: [&str; 10] = [
+    "LINEAR",
+    "SMOOTHSTEP",
+    "SMOOTHERSTEP",
+    "SINE IN-OUT",
+    "QUAD IN-OUT",
+    "CUBIC IN-OUT",
+    "EXPO IN-OUT",
+    "BACK IN-OUT",
+    "ELASTIC IN-OUT",
+    "BOUNCE IN-OUT",
+];
+
+/// The ease-out curve names, in the order of `Easing::OUT`.
+pub const OUT_NAMES: [&str; 7] = [
+    "SINE OUT",
+    "QUAD OUT",
+    "CUBIC OUT",
+    "EXPO OUT",
+    "BACK OUT",
+    "ELASTIC OUT",
+    "BOUNCE OUT",
 ];
 
 /// The curve names, in the order UP / DOWN visits them.
@@ -264,8 +301,7 @@ impl Easing {
                 if t == 0.0 || t == 1.0 {
                     t
                 } else {
-                    -(2.0f32).powf(10.0 * t - 10.0)
-                        * ((10.0 * t - 10.75) * (TAU / 3.0)).sin()
+                    -(2.0f32).powf(10.0 * t - 10.0) * ((10.0 * t - 10.75) * (TAU / 3.0)).sin()
                 }
             }
             Easing::ElasticOut => {
@@ -322,9 +358,15 @@ pub fn lerp(a: f32, b: f32, t: f32) -> f32 {
     a + (b - a) * t
 }
 
-/// UP / DOWN: the curve. It applies in every mode.
-pub fn option(_mode: usize) -> Option<(&'static str, &'static [&'static str])> {
-    Some(("CURVE", &NAMES))
+/// UP / DOWN: the curve within the active family.
+pub fn option(mode: usize) -> Option<(&'static str, &'static [&'static str])> {
+    let names: &'static [&'static str] = match mode {
+        0 => &NAMES,
+        1 => &IN_NAMES,
+        2 => &OUT_NAMES,
+        _ => &IN_OUT_NAMES,
+    };
+    Some(("CURVE", names))
 }
 
 /// Page — the curves of the chosen family; the picked one is drawn bright
@@ -375,7 +417,7 @@ pub fn page(f: &mut Frame, plot: &Plot, _pts: &mut [Vec2], ui: &mut Ui) {
             "REMAP(X, A, B, C, D) = LERP(C, D, INVLERP(A, B, X))",
             "",
             "SMOOTHSTEP:  FIRST T = INVLERP(E0, E1, X), THEN 3T^2 - 2T^3",
-            &format!("T = {t:.2}    F(T) = {:.3}", picked.at(t)).as_str(),
+            &format!("T = {t:.2}    F(T) = {:.3}", picked.at(t)),
         ]
         .iter()
         .map(|line| (*line).to_string()),
@@ -446,7 +488,7 @@ fn elastic_in_out(t: f32) -> f32 {
 
 #[cfg(test)]
 mod tests {
-    use super::{Easing, inverse_lerp, lerp, remap, smoothstep, smootherstep};
+    use super::{Easing, inverse_lerp, lerp, remap, smootherstep, smoothstep};
     use crate::vector2::close;
 
     #[test]
@@ -477,7 +519,10 @@ mod tests {
             let mut last = -1.0f32;
             for k in 0..=50 {
                 let v = easing.at(k as f32 / 50.0);
-                assert!(v >= last - 1e-4 && (0.0..=1.0).contains(&v), "{easing:?} at {k}: {v}");
+                assert!(
+                    v >= last - 1e-4 && (0.0..=1.0).contains(&v),
+                    "{easing:?} at {k}: {v}"
+                );
                 last = v;
             }
         }
@@ -497,7 +542,10 @@ mod tests {
         for (ease_in, ease_out) in pairs {
             for k in 0..=20 {
                 let t = k as f32 / 20.0;
-                assert!(close(ease_in.at(t), 1.0 - ease_out.at(1.0 - t)), "{ease_in:?} at {t}");
+                assert!(
+                    close(ease_in.at(t), 1.0 - ease_out.at(1.0 - t)),
+                    "{ease_in:?} at {t}"
+                );
             }
         }
     }
@@ -508,7 +556,10 @@ mod tests {
             assert!(close(easing.at(0.5), 0.5), "{easing:?}");
             for k in 0..=20 {
                 let t = k as f32 / 20.0;
-                assert!(close(easing.at(t), 1.0 - easing.at(1.0 - t)), "{easing:?} at {t}");
+                assert!(
+                    close(easing.at(t), 1.0 - easing.at(1.0 - t)),
+                    "{easing:?} at {t}"
+                );
             }
         }
     }
@@ -544,7 +595,10 @@ mod tests {
         assert!(close(smootherstep(0.0, 1.0, 0.5), 0.5));
         // Zero slope at the start: barely moves at first.
         assert!(smootherstep(0.0, 1.0, 0.01) < 1e-5);
-        // Smoothstep is the quadratic ease-in-out in disguise.
-        assert!(close(Easing::Smoothstep.at(0.3), Easing::QuadInOut.at(0.3)));
+        // Smoothstep is symmetric around (0.5, 0.5).
+        assert!(close(
+            Easing::Smoothstep.at(0.3) + Easing::Smoothstep.at(0.7),
+            1.0
+        ));
     }
 }

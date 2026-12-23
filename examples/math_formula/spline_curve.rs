@@ -50,10 +50,12 @@
 //! B-spline trades interpolation for never overshooting.
 
 use crate::{
+    DIM, Plot, Ui,
     bezier_curve::ArcLength,
+    dot, formula, grid,
     gui::{Color, Frame},
+    handle, polyline, sweep,
     vector2::Vec2,
-    dot, formula, grid, handle, polyline, sweep, Plot, Ui, DIM,
 };
 
 /// One colour per curve, in mode order.
@@ -67,7 +69,7 @@ pub const SPACINGS: [&str; 3] = ["UNIFORM", "CENTRIPETAL", "CHORDAL"];
 
 /// A natural cubic spline through a list of points: one cubic per span,
 /// the second derivative continuous across the knots and zero at both ends.
-#[derive(Copy, Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct NaturalSpline {
     knots: Vec<f32>,
     points: Vec<Vec2>,
@@ -87,7 +89,11 @@ impl NaturalSpline {
         }
         let u = u.clamp(self.knots[0], self.knots[n - 1]);
         // The span holding `u`; the last knot belongs to the last span.
-        let i = self.knots.partition_point(|&k| k < u).saturating_sub(1).min(n - 2);
+        let i = self
+            .knots
+            .partition_point(|&k| k < u)
+            .saturating_sub(1)
+            .min(n - 2);
         let h = self.knots[i + 1] - self.knots[i];
         let a = (self.knots[i + 1] - u) / h;
         let b = 1.0 - a;
@@ -163,12 +169,7 @@ pub fn catmull_rom(p0: Vec2, p1: Vec2, p2: Vec2, p3: Vec2, alpha: f32, t: f32) -
 }
 
 /// A Catmull-Rom curve through every point of `points`.
-pub fn catmull_rom_chain(
-    points: &[Vec2],
-    alpha: f32,
-    closed: bool,
-    samples: usize,
-) -> Vec<Vec2> {
+pub fn catmull_rom_chain(points: &[Vec2], alpha: f32, closed: bool, samples: usize) -> Vec<Vec2> {
     if alpha == 0.0 {
         chain(points, closed, samples, catmull_rom_uniform)
     } else {
@@ -180,13 +181,7 @@ pub fn catmull_rom_chain(
 
 /// The Hermite tangents at `P1` and `P2`: the slopes of the neighbouring
 /// spans, weighted by the knot spans either side of the knot.
-pub fn catmull_rom_tangents(
-    p0: Vec2,
-    p1: Vec2,
-    p2: Vec2,
-    p3: Vec2,
-    alpha: f32,
-) -> (Vec2, Vec2) {
+pub fn catmull_rom_tangents(p0: Vec2, p1: Vec2, p2: Vec2, p3: Vec2, alpha: f32) -> (Vec2, Vec2) {
     let t = knot_parameters(&[p0, p1, p2, p3], alpha);
     let (h0, h1, h2) = (t[1] - t[0], t[2] - t[1], t[3] - t[2]);
     let (da, db, dc) = ((p1 - p0) / h0, (p2 - p1) / h1, (p3 - p2) / h2);
@@ -244,6 +239,9 @@ pub fn hermite(p0: Vec2, m0: Vec2, p1: Vec2, m1: Vec2, t: f32) -> Vec2 {
 /// Knot parameters from 0, each step the distance to the next point to the
 /// power `alpha`: 0 = uniform, 0.5 = centripetal, 1 = chordal.
 pub fn knot_parameters(points: &[Vec2], alpha: f32) -> Vec<f32> {
+    if points.is_empty() {
+        return Vec::new();
+    }
     let mut knots = vec![0.0];
     for pair in points.windows(2) {
         // A floor keeps a coincident point from collapsing a span.
@@ -266,7 +264,8 @@ pub fn option(mode: usize) -> Option<(&'static str, &'static [&'static str])> {
 /// Page — four curves through the same six draggable knots. The bright one
 /// is the selected curve; the slider walks a dot along it at constant speed.
 pub fn page(f: &mut Frame, plot: &Plot, pts: &mut [Vec2], ui: &mut Ui) {
-    let (alpha, rounds) = ([0.0, 0.5, 1.0][ui.opt], [1, 3, 5][ui.opt]);
+    let opt = ui.opt % 3;
+    let (alpha, rounds) = ([0.0, 0.5, 1.0][opt], [1, 3, 5][opt]);
     grid(f, plot, 1.0);
     polyline(f, plot, pts, 2.5, DIM);
     let curves = [
@@ -292,7 +291,7 @@ pub fn page(f: &mut Frame, plot: &Plot, pts: &mut [Vec2], ui: &mut Ui) {
     for (i, p) in pts.iter().enumerate() {
         handle(f, plot, *p, &format!("P{i}"), Color::CYAN);
     }
-    let spacing = SPACINGS[ui.opt];
+    let spacing = SPACINGS[opt];
     match ui.mode {
         0 => formula(
             f,
@@ -312,7 +311,7 @@ pub fn page(f: &mut Frame, plot: &Plot, pts: &mut [Vec2], ui: &mut Ui) {
                 "> WEIGHTED BY THE SPANS:",
                 "M1 = (T2 - T1) ((T2 - T1) DA + (T1 - T0) DB) / (T2 - T0)",
                 "",
-                &format!("ALPHA = {alpha:.1}    {spacing}").as_str(),
+                &format!("ALPHA = {alpha:.1}    {spacing}"),
                 "> PASSES THROUGH EVERY KNOT. CENTRIPETAL (ALPHA 0.5)",
                 "> AVOIDS THE LOOPS A CURVE MAKES ON UNEVEN KNOTS.",
             ],
@@ -334,7 +333,7 @@ pub fn page(f: &mut Frame, plot: &Plot, pts: &mut [Vec2], ui: &mut Ui) {
                 "S(U) = A YI + B Y(I+1)",
                 "     + ((A^3 - A) MI + (B^3 - B) M(I+1)) HI^2 / 6",
                 "",
-                &format!("ALPHA = {alpha:.1}    {spacing}").as_str(),
+                &format!("ALPHA = {alpha:.1}    {spacing}"),
                 "> SOLVED ONCE FOR X AND ONCE FOR Y. THE SYSTEM IS",
                 "> TRIDIAGONAL: THE THOMAS ALGORITHM SOLVES IT IN ONE",
                 "> PASS EACH WAY.",
@@ -369,7 +368,11 @@ pub fn page(f: &mut Frame, plot: &Plot, pts: &mut [Vec2], ui: &mut Ui) {
                     "> REPLACE EVERY SEGMENT BY THESE TWO POINTS AND REPEAT.",
                     "> THE END POINTS ARE KEPT; THE POLYLINE SETTLES ON A",
                     "> QUADRATIC UNIFORM B-SPLINE.",
-                    &format!("ROUNDS = {}    POINTS: {} -> {count}", ROUNDS[ui.opt], pts.len()).as_str(),
+                    &format!(
+                        "ROUNDS = {}    POINTS: {} -> {count}",
+                        ROUNDS[opt],
+                        pts.len()
+                    ),
                 ],
             )
         }
@@ -462,7 +465,8 @@ fn second_derivatives(knots: &[f32], values: &[f32]) -> Vec<f32> {
         below[i - 1] = before;
         diag[i - 1] = 2.0 * (before + here);
         above[i - 1] = here;
-        rhs[i - 1] = 6.0 * ((values[i + 1] - values[i]) / here - (values[i] - values[i - 1]) / before);
+        rhs[i - 1] =
+            6.0 * ((values[i + 1] - values[i]) / here - (values[i] - values[i - 1]) / before);
     }
     // Forward sweep: clear the subdiagonal.
     for k in 1..m {
@@ -484,8 +488,8 @@ fn second_derivatives(knots: &[f32], values: &[f32]) -> Vec<f32> {
 #[cfg(test)]
 mod tests {
     use super::{
-        NaturalSpline, bspline, bspline_chain, catmull_rom, catmull_rom_chain, catmull_rom_tangents,
-        catmull_rom_uniform, chaikin, hermite, knot_parameters,
+        NaturalSpline, bspline, bspline_chain, catmull_rom, catmull_rom_chain,
+        catmull_rom_tangents, catmull_rom_uniform, chaikin, hermite, knot_parameters,
     };
     use crate::vector2::{Vec2, close, near};
 
@@ -507,7 +511,7 @@ mod tests {
         // Symmetric tangents: the middle sits on the axis.
         assert!(near(hermite(p0, m0, p1, m1, 0.5), Vec2::new(2.0, 0.75)));
         // The tangent at each end is the one that was given.
-        let h = 1e-3;
+        let h = 1e-4;
         let start = (hermite(p0, m0, p1, m1, h) - hermite(p0, m0, p1, m1, 0.0)) / h;
         let end = (hermite(p0, m0, p1, m1, 1.0) - hermite(p0, m0, p1, m1, 1.0 - h)) / h;
         assert!(start.dist(m0) < 1e-2 && end.dist(m1) < 1e-2);
@@ -552,11 +556,12 @@ mod tests {
 
     #[test]
     fn even_knots_give_the_uniform_tangents() {
+        // Every consecutive chord has length 1, so any alpha gives uniform spans.
         let (p0, p1, p2, p3) = (
             Vec2::new(0.0, 0.0),
-            Vec2::new(1.0, 1.0),
+            Vec2::new(1.0, 0.0),
+            Vec2::new(2.0, 0.0),
             Vec2::new(2.0, 1.0),
-            Vec2::new(3.0, 0.0),
         );
         let (m1, m2) = catmull_rom_tangents(p0, p1, p2, p3, 0.5);
         assert!(near(m1, (p2 - p0) * 0.5) && near(m2, (p3 - p1) * 0.5));
@@ -588,7 +593,7 @@ mod tests {
 
     #[test]
     fn points_on_a_line_give_that_line() {
-        let two = NaturalSpline::through(&[Vec2::new(0.0, 0.0), Vec2::new(4.0, 2.0)], 1.0);
+        let two = NaturalSpline::through(&[Vec2::new(0.0, 0.0), Vec2::new(4.0, 2.0)], 0.0);
         assert!(near(two.point(0.5), Vec2::new(2.0, 1.0)));
         let line = NaturalSpline::through(
             &[
@@ -604,22 +609,47 @@ mod tests {
 
     #[test]
     fn coincident_knots_are_dropped() {
-        let pts = [Vec2::new(0.0, 0.0), Vec2::new(0.0, 0.0), Vec2::new(2.0, 0.0)];
-        assert!(near(NaturalSpline::through(&pts, 1.0).point(1.0), Vec2::new(1.0, 0.0)));
-        assert!(near(NaturalSpline::through(&[], 1.0).point(0.0), Vec2::ZERO));
-        assert!(near(NaturalSpline::through(&pts[..1], 1.0).point(0.0), pts[0]));
+        let pts = [
+            Vec2::new(0.0, 0.0),
+            Vec2::new(0.0, 0.0),
+            Vec2::new(2.0, 0.0),
+        ];
+        assert!(near(
+            NaturalSpline::through(&pts, 1.0).point(1.0),
+            Vec2::new(1.0, 0.0)
+        ));
+        assert!(near(
+            NaturalSpline::through(&[], 1.0).point(0.0),
+            Vec2::ZERO
+        ));
+        assert!(near(
+            NaturalSpline::through(&pts[..1], 1.0).point(0.0),
+            pts[0]
+        ));
     }
 
     #[test]
     fn the_b_spline_blends_its_control_points() {
         let [p0, p1, p2, p3] = [KNOTS[0], KNOTS[1], KNOTS[2], KNOTS[3]];
-        assert!(near(bspline(p0, p1, p2, p3, 0.0), (p0 + p1 * 4.0 + p2) / 6.0));
-        assert!(near(bspline(p0, p1, p2, p3, 1.0), (p1 + p2 * 4.0 + p3) / 6.0));
+        assert!(near(
+            bspline(p0, p1, p2, p3, 0.0),
+            (p0 + p1 * 4.0 + p2) / 6.0
+        ));
+        assert!(near(
+            bspline(p0, p1, p2, p3, 1.0),
+            (p1 + p2 * 4.0 + p3) / 6.0
+        ));
         // Identical control points give a constant curve...
         assert!(near(bspline(p1, p1, p1, p1, 0.3), p1));
         // ...and the curve never leaves the box of its control points.
-        let lo = Vec2::new(p0.x.min(p1.x).min(p2.x).min(p3.x), p0.y.min(p1.y).min(p2.y).min(p3.y));
-        let hi = Vec2::new(p0.x.max(p1.x).max(p2.x).max(p3.x), p0.y.max(p1.y).max(p2.y).max(p3.y));
+        let lo = Vec2::new(
+            p0.x.min(p1.x).min(p2.x).min(p3.x),
+            p0.y.min(p1.y).min(p2.y).min(p3.y),
+        );
+        let hi = Vec2::new(
+            p0.x.max(p1.x).max(p2.x).max(p3.x),
+            p0.y.max(p1.y).max(p2.y).max(p3.y),
+        );
         for k in 0..=10 {
             let p = bspline(p0, p1, p2, p3, k as f32 / 10.0);
             assert!(lo.x <= p.x && p.x <= hi.x && lo.y <= p.y && p.y <= hi.y);
@@ -629,19 +659,27 @@ mod tests {
 
     #[test]
     fn chaikin_cuts_corners_but_keeps_the_ends() {
-        let pts = [Vec2::new(0.0, 0.0), Vec2::new(1.0, 0.0), Vec2::new(1.0, 1.0)];
+        let pts = [
+            Vec2::new(0.0, 0.0),
+            Vec2::new(1.0, 0.0),
+            Vec2::new(1.0, 1.0),
+        ];
         let once = chaikin(&pts, 1, false);
         assert_eq!(once.len(), 6);
         assert!(near(once[0], pts[0]) && near(once[5], pts[2]));
-        assert!(near(once[1], Vec2::new(0.75, 0.0)));
+        assert!(near(once[1], Vec2::new(0.25, 0.0)));
         // The corner has become two points.
-        assert!(near(once[2], Vec2::new(1.0, 0.0)) && near(once[3], Vec2::new(1.0, 0.0)));
+        assert!(near(once[2], Vec2::new(0.75, 0.0)) && near(once[3], Vec2::new(1.0, 0.25)));
         assert!(near(once[4], Vec2::new(1.0, 0.75)));
         assert_eq!(chaikin(&pts, 2, true).len(), 12);
         assert_eq!(chaikin(&pts, 0, false), pts);
         // Points on a line stay on the line.
         let line = chaikin(
-            &[Vec2::new(0.0, 0.0), Vec2::new(2.0, 0.0), Vec2::new(4.0, 0.0)],
+            &[
+                Vec2::new(0.0, 0.0),
+                Vec2::new(2.0, 0.0),
+                Vec2::new(4.0, 0.0),
+            ],
             3,
             false,
         );
@@ -650,9 +688,16 @@ mod tests {
 
     #[test]
     fn knot_parameters_measure_the_distances() {
-        let pts = [Vec2::new(0.0, 0.0), Vec2::new(3.0, 4.0), Vec2::new(3.0, 10.0)];
+        let pts = [
+            Vec2::new(0.0, 0.0),
+            Vec2::new(3.0, 4.0),
+            Vec2::new(3.0, 10.0),
+        ];
         assert_eq!(knot_parameters(&pts, 0.0), vec![0.0, 1.0, 2.0]);
         assert_eq!(knot_parameters(&pts, 1.0), vec![0.0, 5.0, 11.0]);
-        assert!(close(knot_parameters(&pts, 0.5)[2], 5.0f32.sqrt() + 6.0f32.sqrt()));
+        assert!(close(
+            knot_parameters(&pts, 0.5)[2],
+            5.0f32.sqrt() + 6.0f32.sqrt()
+        ));
     }
 }

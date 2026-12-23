@@ -21,9 +21,10 @@
 use std::f32::consts::{PI, TAU};
 
 use crate::{
+    AXIS, DIM, INK, Plot, Ui, arc, dot, formula, grid,
     gui::{Color, Frame},
+    handle, polyline, seg, sweep, through,
     vector2::Vec2,
-    arc, dot, formula, grid, handle, polyline, seg, sweep, Plot, Ui, AXIS, DIM, INK,
 };
 
 /// The triangle in the triangle picture.
@@ -47,7 +48,9 @@ pub fn law_of_cosines(a: f32, b: f32, gamma: f32) -> f32 {
 
 /// The law of cosines solved for the angle: the corner across from side `c`.
 pub fn law_of_cosines_angle(a: f32, b: f32, c: f32) -> f32 {
-    ((a * a + b * b - c * c) / (2.0 * a * b)).clamp(-1.0, 1.0).acos()
+    ((a * a + b * b - c * c) / (2.0 * a * b))
+        .clamp(-1.0, 1.0)
+        .acos()
 }
 
 /// `rad 180 / pi`.
@@ -84,6 +87,43 @@ pub fn wrap_2pi(angle: f32) -> f32 {
 pub fn wrap_angle(angle: f32) -> f32 {
     let a = wrap_2pi(angle);
     if a > PI { a - TAU } else { a }
+}
+
+/// No up/down option on this page.
+pub fn option(_mode: usize) -> Option<(&'static str, &'static [&'static str])> {
+    None
+}
+
+/// The handles a fresh copy of the page starts with.
+pub fn points() -> Vec<Vec2> {
+    vec![
+        Vec2::new(0.8, 0.6),
+        Vec2::new(4.0, 0.0),
+        Vec2::new(1.5, 3.0),
+    ]
+}
+
+/// Only the unrolled wave mode sweeps an angle with the slider.
+pub fn slider(mode: usize) -> &'static str {
+    if mode == 3 { "ANGLE" } else { "" }
+}
+
+/// One point on the unit circle, three corners on the triangle, none on the wave.
+pub fn used(mode: usize) -> u16 {
+    match mode {
+        0 | 1 => 0b0001,
+        2 => 0b0111,
+        _ => 0,
+    }
+}
+
+/// The world rectangle for each mode.
+pub fn world(mode: usize) -> [Vec2; 2] {
+    match mode {
+        2 => [Vec2::new(-1.0, -1.2), Vec2::new(5.6, 4.2)],
+        3 => [Vec2::new(-4.4, -3.7), Vec2::new(4.4, 2.6)],
+        _ => [Vec2::new(-1.7, -1.6), Vec2::new(1.7, 1.6)],
+    }
 }
 
 /// Page — the unit circle, its tangent, a triangle and the sine wave.
@@ -130,9 +170,9 @@ fn circle(f: &mut Frame, plot: &Plot, pts: &mut [Vec2]) {
             "COS = ADJ / HYP = X      (YELLOW)",
             "TAN = OPP / ADJ = SIN / COS",
             "",
-            &format!("TH = {degrees:.1} DEG = {th:.3} RAD").as_str(),
-            &format!("SIN = {s:.3}    COS = {c:.3}").as_str(),
-            &format!("SIN^2 + COS^2 = {:.3}", s * s + c * c).as_str(),
+            &format!("TH = {degrees:.1} DEG = {th:.3} RAD"),
+            &format!("SIN = {s:.3}    COS = {c:.3}"),
+            &format!("SIN^2 + COS^2 = {:.3}", s * s + c * c),
             "",
             "> DRAG THE POINT AROUND THE CIRCLE.",
         ],
@@ -142,7 +182,16 @@ fn circle(f: &mut Frame, plot: &Plot, pts: &mut [Vec2]) {
 /// A small arc marking the angle at corner `v` between `p` and `q`.
 fn angle_mark(f: &mut Frame, plot: &Plot, v: Vec2, p: Vec2, q: Vec2) {
     let (a0, a1) = ((p - v).angle(), (q - v).angle());
-    arc(f, plot, v, 0.28, a0, wrap_angle(a1 - a0), 2.5, Color::ORANGE);
+    arc(
+        f,
+        plot,
+        v,
+        0.28,
+        a0,
+        wrap_angle(a1 - a0),
+        2.5,
+        Color::ORANGE,
+    );
 }
 
 /// Mode 2 — the law of cosines and sines on three draggable corners.
@@ -177,14 +226,14 @@ fn triangle(f: &mut Frame, plot: &Plot, pts: &mut [Vec2]) {
             "> SIDES A, B, C FACE CORNERS A, B, C. WITH C =",
             "> 90 DEGREES IT IS PYTHAGORAS.",
             "",
-            &format!("A = {a:.2}    B = {b:.2}    C = {c:.2}").as_str(),
-            &format!("ANGLE C = {:.1} DEG", rad_to_deg(gamma)).as_str(),
-            &format!("C^2 = {:.2},  A^2 + B^2 - 2AB COS C = {from_law:.2}", c * c).as_str(),
+            &format!("A = {a:.2}    B = {b:.2}    C = {c:.2}"),
+            &format!("ANGLE C = {:.1} DEG", rad_to_deg(gamma)),
+            &format!("C^2 = {:.2},  A^2 + B^2 - 2AB COS C = {from_law:.2}", c * c),
             "",
             "LAW OF SINES",
             "A / SIN A = B / SIN B = C / SIN C = 2 R",
-            &format!("R = ABC / (4 AREA) = {:.3}", circumradius(a, b, c)).as_str(),
-            &format!("AREA = |(B - A) X (C - A)| / 2 = {area:.3}").as_str(),
+            &format!("R = ABC / (4 AREA) = {:.3}", circumradius(a, b, c)),
+            &format!("AREA = |(B - A) X (C - A)| / 2 = {area:.3}"),
         ],
     );
 }
@@ -196,8 +245,8 @@ fn tangent(f: &mut Frame, plot: &Plot, pts: &mut [Vec2]) {
     let (s, c) = (th.sin(), th.cos());
     arc(f, plot, Vec2::ZERO, 1.0, 0.0, TAU, 2.5, INK);
     // The tangent at (1, 0), and the radius drawn out into a whole line.
-    seg(f, plot, Vec2::new(1.0, -1.6), Vec2::new(1.0, 1.6), 2.5, DIM);
-    seg(f, plot, pts[0] * -2.5, pts[0] * 2.5, 2.5, DIM);
+    through(f, plot, Vec2::new(1.0, 0.0), Vec2::new(0.0, 1.0), 2.5, DIM);
+    through(f, plot, Vec2::ZERO, pts[0], 2.5, DIM);
     let (tan, sec) = (s / c, 1.0 / c);
     let meet = Vec2::new(1.0, tan);
     if meet.y.abs() < 1.6 {
@@ -221,8 +270,12 @@ fn tangent(f: &mut Frame, plot: &Plot, pts: &mut [Vec2]) {
             "> (ORANGE). THE UNIT (YELLOW) CLOSES A RIGHT",
             "> TRIANGLE, SO 1 + TAN^2 = SEC^2 IS PYTHAGORAS.",
             "",
-            &format!("TAN = {tan:.3}    SEC = {sec:.3}").as_str(),
-            &format!("1 + TAN^2 = {:.3}    SEC^2 = {:.3}", 1.0 + tan * tan, sec * sec).as_str(),
+            &format!("TAN = {tan:.3}    SEC = {sec:.3}"),
+            &format!(
+                "1 + TAN^2 = {:.3}    SEC^2 = {:.3}",
+                1.0 + tan * tan,
+                sec * sec
+            ),
             "",
             "> AT 90 DEGREES THE LINE IS PARALLEL TO THE",
             "> TANGENT: TAN IS UNDEFINED THERE.",
@@ -237,7 +290,14 @@ fn unrolled(f: &mut Frame, plot: &Plot, ui: &mut Ui) {
     let (center, r, base) = (Vec2::new(0.0, 0.9), 1.3, -2.0);
     let at = |theta: f32| Vec2::new(-4.0 + 8.0 * theta / TAU, base + r * theta.sin());
     arc(f, plot, center, r, 0.0, TAU, 2.5, INK);
-    seg(f, plot, Vec2::new(-4.0, base), Vec2::new(4.0, base), 2.0, AXIS);
+    seg(
+        f,
+        plot,
+        Vec2::new(-4.0, base),
+        Vec2::new(4.0, base),
+        2.0,
+        AXIS,
+    );
     // The whole curve faint, the part already turned bright.
     let full: Vec<Vec2> = (0..=200).map(|k| at(TAU * k as f32 / 200.0)).collect();
     polyline(f, plot, &full, 1.5, DIM);
@@ -246,8 +306,22 @@ fn unrolled(f: &mut Frame, plot: &Plot, ui: &mut Ui) {
     let (on_circle, on_wave) = (center + Vec2::from_polar(r, th), at(th));
     seg(f, plot, center, on_circle, 3.0, INK);
     seg(f, plot, on_circle, on_wave, 2.0, DIM);
-    seg(f, plot, Vec2::new(on_circle.x, center.y), on_circle, 6.0, Color::CYAN);
-    seg(f, plot, Vec2::new(on_wave.x, base), on_wave, 6.0, Color::CYAN);
+    seg(
+        f,
+        plot,
+        Vec2::new(on_circle.x, center.y),
+        on_circle,
+        6.0,
+        Color::CYAN,
+    );
+    seg(
+        f,
+        plot,
+        Vec2::new(on_wave.x, base),
+        on_wave,
+        6.0,
+        Color::CYAN,
+    );
     dot(f, plot, on_circle, 7.0, Color::WHITE);
     dot(f, plot, on_wave, 7.0, Color::WHITE);
     let (r_one, phase) = sine_sum(0.6, 0.8);
@@ -263,12 +337,15 @@ fn unrolled(f: &mut Frame, plot: &Plot, ui: &mut Ui) {
             "> CIRCLE, PLOTTED AGAINST THE ANGLE, IS THE",
             "> SINE CURVE. THAT IS WHERE SINE COMES FROM.",
             "",
-            &format!("TH = {:.0} DEG    SIN = {s:.3}", rad_to_deg(th)).as_str(),
+            &format!("TH = {:.0} DEG    SIN = {s:.3}", rad_to_deg(th)),
             "",
             "SIN AND COS ADDED ARE STILL ONE SINE:",
             "A SIN(TH) + B COS(TH) = R SIN(TH + PH)",
             "R = SQRT(A^2 + B^2)    PH = ATAN2(B, A)",
-            &format!("0.6 SIN + 0.8 COS = {r_one:.3} SIN(TH + {:.1} DEG)", rad_to_deg(phase)).as_str(),
+            &format!(
+                "0.6 SIN + 0.8 COS = {r_one:.3} SIN(TH + {:.1} DEG)",
+                rad_to_deg(phase)
+            ),
         ],
     );
 }
@@ -277,8 +354,11 @@ fn unrolled(f: &mut Frame, plot: &Plot, ui: &mut Ui) {
 mod tests {
     use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
-    use super::{circumradius, close, deg_to_rad, heron_area, law_of_cosines, law_of_cosines_angle, rad_to_deg, sine_sum, triangle_area, unit_circle, wrap_2pi, wrap_angle};
-    use crate::vector2::Vec2;
+    use super::{
+        circumradius, deg_to_rad, heron_area, law_of_cosines, law_of_cosines_angle, rad_to_deg,
+        sine_sum, triangle_area, unit_circle, wrap_2pi, wrap_angle,
+    };
+    use crate::vector2::{Vec2, close};
 
     #[test]
     fn degrees_and_radians_round_trip() {
@@ -299,7 +379,11 @@ mod tests {
 
     #[test]
     fn triangle_areas() {
-        let (a, b, c) = (Vec2::new(0.0, 0.0), Vec2::new(4.0, 0.0), Vec2::new(0.0, 3.0));
+        let (a, b, c) = (
+            Vec2::new(0.0, 0.0),
+            Vec2::new(4.0, 0.0),
+            Vec2::new(0.0, 3.0),
+        );
         assert!(close(triangle_area(a, b, c), 6.0));
         assert!(close(triangle_area(c, b, a), 6.0));
         assert!(close(heron_area(3.0, 4.0, 5.0), 6.0));
@@ -331,7 +415,10 @@ mod tests {
         assert!(close(rad_to_deg(phase), 53.13));
         for k in 0..12 {
             let th = k as f32 / 12.0 * TAU;
-            assert!(close(0.6 * th.sin() + 0.8 * th.cos(), r * (th + phase).sin()));
+            assert!(close(
+                0.6 * th.sin() + 0.8 * th.cos(),
+                r * (th + phase).sin()
+            ));
         }
     }
 }

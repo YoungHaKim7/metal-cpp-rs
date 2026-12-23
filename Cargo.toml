@@ -14,3 +14,8 @@ categories = ["api-bindings", "os::macos-apis"]
 # Intentionally empty — this crate talks to the Objective-C runtime through its
 # raw ABI (objc_msgSend / objc_msgSend_stret / objc_msgSend_fpret), exactly the
 # way metal-cpp does. Zero third-party dependencies.
+
+[[example]]
+name = "math_formula"
+path = "examples/math_formula/main.rs"
+test = true

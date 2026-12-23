@@ -26,14 +26,15 @@
 //! them (transform the points, get the transformed curve).
 
 use crate::{
+    DIM, INK, Plot, Ui, dot, formula, grid,
     gui::{Color, Frame},
+    handle, polyline, seg, sweep,
     vector2::Vec2,
-    dot, formula, grid, handle, polyline, seg, sweep, Plot, Ui, DIM, INK,
 };
 
 /// Cumulative chord lengths of a polyline — the table every "move along
 /// this curve at constant speed" is looked up in.
-#[derive(Copy, Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct ArcLength {
     s: Vec<f32>,
 }
@@ -57,7 +58,11 @@ impl ArcLength {
         }
         let d = distance.clamp(0.0, self.total());
         // The first entry past `d` ends the piece that holds it.
-        let end = self.s.partition_point(|&v| v < d).max(1).min(self.s.len() - 1);
+        let end = self
+            .s
+            .partition_point(|&v| v < d)
+            .max(1)
+            .min(self.s.len() - 1);
         let start = end - 1;
         let (s0, s1) = (self.s[start], self.s[end]);
         if s1 <= s0 {
@@ -247,7 +252,7 @@ fn casteljau_page(f: &mut Frame, plot: &Plot, controls: &[Vec2; 4], t: f32) {
     polyline(f, plot, &flatten(controls, 72), 2.5, INK);
     let rows = de_casteljau_rows(controls, t);
     construction(f, plot, &rows);
-    let (x, y) = (rows[4][0].x, rows[4][0].y);
+    let (x, y) = (rows[3][0].x, rows[3][0].y);
     formula(
         f,
         &[
@@ -262,8 +267,8 @@ fn casteljau_page(f: &mut Frame, plot: &Plot, controls: &[Vec2; 4], t: f32) {
             "> IT WORKS FOR ANY ORDER AND IS NUMERICALLY STABLE, SO",
             "> THIS IS HOW A CURVE IS USUALLY EVALUATED.",
             "",
-            &format!("T = {t:.2}").as_str(),
-            &format!("B(T) = ({x:.2}, {y:.2})").as_str(),
+            &format!("T = {t:.2}"),
+            &format!("B(T) = ({x:.2}, {y:.2})"),
         ],
     );
 }
@@ -300,8 +305,8 @@ fn cubic_page(f: &mut Frame, plot: &Plot, c: &[Vec2; 4], t: f32) {
             "B''(T) = 6 (1-T) (P2 - 2P1 + P0) + 6 T (P3 - 2P2 + P1)",
             "CURVATURE  K = (B' X B'') / |B'|^3",
             "",
-            &format!("T = {t:.2}    K = {k:.3}").as_str(),
-            &format!("ARC LENGTH = {length:.3}").as_str(),
+            &format!("T = {t:.2}    K = {k:.3}"),
+            &format!("ARC LENGTH = {length:.3}"),
             "> GREEN: THE TANGENT B'(T). MAGENTA: ITS NORMAL.",
         ],
     );
@@ -311,13 +316,13 @@ fn cubic_page(f: &mut Frame, plot: &Plot, c: &[Vec2; 4], t: f32) {
 /// a cubic.
 fn quad_page(f: &mut Frame, plot: &Plot, controls: &[Vec2; 4], t: f32) {
     let [p0, p1, p2, _] = *controls;
-    let quad = [p0, p1, p2];
-    polyline(f, plot, &quad, 2.5, DIM);
-    polyline(f, plot, &flatten(&quad, 60), 5.0, Color::YELLOW);
+    let poly = [p0, p1, p2];
+    polyline(f, plot, &poly, 2.5, DIM);
+    polyline(f, plot, &flatten(&poly, 60), 5.0, Color::YELLOW);
     for raised in elevate(p0, p1, p2) {
         dot(f, plot, raised, 5.0, Color::GREEN);
     }
-    let rows = de_casteljau_rows(&quad, t);
+    let rows = de_casteljau_rows(&poly, t);
     construction(f, plot, &rows);
     tangent(
         f,
@@ -340,7 +345,7 @@ fn quad_page(f: &mut Frame, plot: &Plot, controls: &[Vec2; 4], t: f32) {
             "> EVER REACHING IT, AND STAYS INSIDE THE TRIANGLE",
             "> P0 P1 P2. ORANGE: DE CASTELJAU AT T. GREEN: TANGENT.",
             "",
-            &format!("T = {t:.2}    B(T) = ({x:.2}, {y:.2})").as_str(),
+            &format!("T = {t:.2}    B(T) = ({x:.2}, {y:.2})"),
             "> THE FOUR GREEN DOTS ARE A CUBIC THAT DRAWS THE",
             "> SAME CURVE (SEE SPLIT + LENGTH).",
         ],
@@ -376,7 +381,7 @@ fn split_page(f: &mut Frame, plot: &Plot, controls: &[Vec2; 4], t: f32) {
             "> NO CLOSED FORM: SUM THE CHORDS OF A FINELY",
             "> SAMPLED POLYLINE, THEN WALK IT BY ARC LENGTH",
             "> TO MOVE ALONG THE CURVE AT CONSTANT SPEED.",
-            &format!("LENGTH = {length:.3}").as_str(),
+            &format!("LENGTH = {length:.3}"),
         ],
     );
 }
@@ -415,7 +420,10 @@ mod tests {
         for k in 0..=10 {
             let t = k as f32 / 10.0;
             assert!(near(de_casteljau(&[P0, P1, P2], t), quad(P0, P1, P2, t)));
-            assert!(near(de_casteljau(&[P0, P1, P2, P3], t), cubic(P0, P1, P2, P3, t)));
+            assert!(near(
+                de_casteljau(&[P0, P1, P2, P3], t),
+                cubic(P0, P1, P2, P3, t)
+            ));
             // And the cubic is its control points weighted by the Bernstein basis.
             let weights = [
                 bernstein(3, 0, t),
@@ -458,7 +466,10 @@ mod tests {
         );
         assert!(close(cubic_curvature(a, b, c, d, 0.5), 0.0));
         assert!(near(cubic_bend(a, b, c, d, 0.5), Vec2::ZERO));
-        assert!(close(ArcLength::of_polyline(&flatten(&[a, b, c, d], 200)).total(), 3.0));
+        assert!(close(
+            ArcLength::of_polyline(&flatten(&[a, b, c, d], 200)).total(),
+            3.0
+        ));
     }
 
     #[test]
@@ -498,7 +509,7 @@ mod tests {
         ];
         let table = ArcLength::of_polyline(&line);
         assert!(close(table.total(), 6.0));
-        assert!(close(table.at(3.0), 2.0));
+        assert!(close(table.at(3.0), 1.5));
         assert!(near(table.point(&line, 3.0), Vec2::new(3.0, 0.0)));
         assert!(near(table.point(&line, 6.0), Vec2::new(6.0, 0.0)));
         // Past the end it stops at the end.
