@@ -1,6 +1,13 @@
 # 내가 만든거
 - https://github.com/YoungHaKim7/metal_shader_viewer
 
+# objrs옛날거 배울게 많은 러스트 코드
+- https://gitlab.com/objrs/
+
+# metal code
+- https://github.com/gfx-rs/metal-rs/tree/master/examples/compute
+
+
 <hr />
 
 # metal-oxide
