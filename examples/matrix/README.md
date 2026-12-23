@@ -4,6 +4,9 @@
 - 영문
   - https://en.wikipedia.org/wiki/Rotation_matrix
 
+# matrix 연습(google gemini AI)
+- https://share.google/aimode/gvNKMhQPWl6m3ANsk
+
 # `examples/matrix`
 
 Standalone interactive **2-D Linear Transformation Explorer**: explore how
