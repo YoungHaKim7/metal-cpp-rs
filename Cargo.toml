@@ -19,3 +19,8 @@ categories = ["api-bindings", "os::macos-apis"]
 name = "math_formula"
 path = "examples/math_formula/main.rs"
 test = true
+
+[[example]]
+name = "matrix"
+path = "examples/matrix/main.rs"
+test = true

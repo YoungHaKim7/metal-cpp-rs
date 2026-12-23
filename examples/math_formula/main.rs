@@ -23,6 +23,8 @@ mod bezier_curve;
 mod circle_ellipse;
 mod easing;
 mod geometry;
+mod matrix2d;
+mod matrix3d;
 mod spline_curve;
 mod trigonometry;
 mod vector2;
@@ -54,7 +56,7 @@ const TEXT: f32 = 2.5;
 const W: f64 = 1000.0;
 
 /// The folder, in tab order.
-const PAGES: [Page; 8] = [
+const PAGES: [Page; 10] = [
     Page {
         tab: "BEZIER",
         title: "BEZIER CURVES",
@@ -142,6 +144,28 @@ const PAGES: [Page; 8] = [
         used: geometry::used,
         world: geometry::world,
         page: geometry::page,
+    },
+    Page {
+        tab: "2D MAT",
+        title: "2-D MATRICES",
+        modes: ["T * R * S", "ROTATION", "SCALE", "BASIS / SHEAR"],
+        option: matrix2d::option,
+        slider: matrix2d::slider,
+        points: matrix2d::points,
+        used: matrix2d::used,
+        world: matrix2d::world,
+        page: matrix2d::page,
+    },
+    Page {
+        tab: "3D VIEW",
+        title: "3-D MATRICES AND GRAPHICS",
+        modes: ["MODEL T*R*S", "ROTATE X/Y/Z", "PROJECTION", "3D SCENE MVP"],
+        option: matrix3d::option,
+        slider: matrix3d::slider,
+        points: matrix3d::points,
+        used: matrix3d::used,
+        world: matrix3d::world,
+        page: matrix3d::page,
     },
 ];
 

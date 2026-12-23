@@ -33,6 +33,8 @@ cargo test --example math_formula         # run all formula unit tests
 | 6. Trig | [`trigonometry.rs`](trigonometry.rs) | Degree/radian conversion, unit circle (`sin`, `cos`, `tan`, `sec`), Pythagorean identities, angle wrapping (`wrap_2pi`, `wrap_angle`), sum of sine & cosine (`a sin + b cos = r sin(th + phi)`), laws of cosines & sines, Heron's formula, circumradius |
 | 7. Vector | [`vector2.rs`](vector2.rs) | 2-D `Vec2` arithmetic, length/distance, normalize, dot product, 2-D cross product (signed parallelogram area), perpendicular (`perp`), rotation, polar conversion, `lerp`, projection, reflection |
 | 8. Geometry | [`geometry.rs`](geometry.rs) | Signed point-to-line distance, closest point on line & segment, parametric line-line & segment-segment intersection, circle-circle & circle-line intersection, barycentric coordinates, point-in-triangle test, shoelace polygon area |
+| 9. 2D Mat | [`matrix2d.rs`](matrix2d.rs) | 2×2 linear matrices (`Mat2`: rotation, scale, shear, reflection, determinant, inverse) and 3×3 homogeneous affine matrices (`Mat3`: live `T * R * S` vs `R * T * S` step-by-step morph with warped coordinate grid & basis vectors) |
+| 10. 3D View | [`matrix3d.rs`](matrix3d.rs) | 3-D vectors (`Vec3`, `Vec4`) and 4×4 matrices (`Mat4`: translation, scale, `Rx`/`Ry`/`Rz`, right-handed `LookAt`, Metal `[0, 1]` perspective & orthographic projection), rendered in an interactive mouse-drag 3-D viewport with painter's sort, backface culling, near-plane/viewport clipping, and Lambertian lighting |
 
 [`main.rs`](main.rs) is the gallery shell: it defines the world-to-screen `Plot`,
 clipped infinite-line helper (`through`), formula panel, tab/mode controls,
@@ -70,3 +72,37 @@ Run interactively with:
 ```sh
 cargo run --example math_formula
 ```
+
+# matrix
+
+- I added two new interactive tabs to `examples/math_formula`: **Tab 9 (`2D MAT`)** for live 2-D matrix transformations and **Tab 10 (`3D VIEW`)** for 4×4 3-D matrices and interactive 3-D graphics.
+
+### 1. 2-D Matrices — [matrix2d.rs](file:///Users/gy/my_projects/Rust_lang/metal-cpp-rs/examples/math_formula/matrix2d.rs) (Tab 9: `2D MAT`)
+Implements `Mat2` (2×2 linear) and `Mat3` (3×3 homogeneous affine) and visualizes every matrix via a **warped coordinate grid**, transformed **basis vectors `I` / `J`**, a shaded unit square (cyan/green when `det >= 0`, red when orientation flips), and an asymmetric **F-shape** against its identity ghost:
+- **Mode 1 (`T * R * S`)**: Drag **`S (SCALE)`**, **`R (ANGLE)`**, and **`T (MOVE)`** live while the **`STAGE`** slider steps through **Scale → Rotate → Translate** one phase at a time with both the live `M(STAGE)` and final 3×3 matrices shown. Press `UP`/`DOWN` to toggle **`T * R * S`** vs **`R * T * S`** and watch non-commutativity directly.
+- **Mode 2 (`ROTATION`)**: Pure `R(θ)` rotation matrix with live `cos`/`sin` entries, `ANGLE` slider, and a draggable point `P` tracing its circular orbit.
+- **Mode 3 (`SCALE`)**: Drag `S (SX, SY)` across axes (or use `UP`/`DOWN` presets: `FREE HANDLE`, `UNIFORM`, `MIRROR X`, `MIRROR Y`) to watch area scaling and negative-determinant reflections morph from Identity.
+- **Mode 4 (`BASIS / SHEAR`)**: Drag column vectors `I (COL 0)` and `J (COL 1)` freely (or cycle `SHEAR X`, `SHEAR Y`, `SINGULAR (DET=0)`) to see arbitrary 2×2 warps and space collapse.
+
+### 2. 3-D Matrices & Interactive 3-D Viewport — [matrix3d.rs](file:///Users/gy/my_projects/Rust_lang/metal-cpp-rs/examples/math_formula/matrix3d.rs) (Tab 10: `3D VIEW`)
+Implements `Vec3`, `Vec4`, and column-major `Mat4` (translation, scale, `Rx`/`Ry`/`Rz`, right-handed `LookAt`, and Metal `[0, 1]` perspective & orthographic projection) paired with a clipped 3-D renderer (near-plane clipping, Sutherland-Hodgman viewport clipping, backface culling, painter's depth sort, and directional Lambertian shading):
+- **Drag anywhere inside the 3-D viewport to orbit the 3-D camera** (`R` resets the camera view).
+- **Mode 1 (`MODEL T*R*S`)**: Step-by-step 3-D Scale → Rotate (`Rz * Ry * Rx`) → Translate with a ghost wireframe at the origin, live 4×4 `MODEL` matrix, and `UP`/`DOWN` mesh switching (`CUBE`, `TORUS`, `PYRAMID`, `PRISM`).
+- **Mode 2 (`ROTATE X/Y/Z`)**: 3-D rotations around `Y`, `X`, `Z`, or `XYZ EULER` with 3-D RGB gimbal rings and live 4×4 rotation matrix.
+- **Mode 3 (`PROJECTION`)**: 3-D corridor of identical cubes comparing **`PERSPECTIVE`** vs **`ORTHOGRAPHIC`** (`UP`/`DOWN`) with a live **`FOV`** slider and 4×4 projection matrix `P`.
+- **Mode 4 (`3D SCENE MVP`)**: Full `P * V * M` multi-object 3-D scene (spinning torus, orbiting cube, and pyramid over a 3-D grid) with `SOLID + WIRE`, `SOLID`, and `WIREFRAME` styles (`UP`/`DOWN`).
+
+### Also updated
+- [main.rs](file:///Users/gy/my_projects/Rust_lang/metal-cpp-rs/examples/math_formula/main.rs): wired `matrix2d` (Tab 9) and `matrix3d` (Tab 10) into `PAGES`.
+- [README.md](file:///Users/gy/my_projects/Rust_lang/metal-cpp-rs/examples/math_formula/README.md): documented both new tabs.
+
+### Verification
+- `cargo test --example math_formula` — **66 passed, 0 failed** (including 8 new `matrix2d` and `matrix3d` unit tests).
+- `cargo clippy --example math_formula -- -D warnings` & `cargo fmt --all` — **clean**.
+- Captured and inspected headless PNG screenshots across all 4 modes of both `2D MAT` and `3D VIEW`.
+
+Launch the gallery with:
+```sh
+cargo run --example math_formula
+```
+Use `LEFT` / `RIGHT` (or click **`9 2D MAT`** / **`10 3D VIEW`** in the top tab bar) to jump straight to them.
