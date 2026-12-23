@@ -17,8 +17,10 @@
 mod gui;
 mod math;
 
+use std::f32::consts::FRAC_PI_4;
+
 use gui::{Color, Frame, key};
-use math::{CUSTOM_PRESET, Mat2, PRESETS, Vec2, clip_poly_rect, clip_seg};
+use math::{CUSTOM_PRESET, Mat2, PRESETS, ROTATION_PRESET, Vec2, clip_poly_rect, clip_seg};
 
 const W: f64 = 1040.0;
 const H: f64 = 680.0;
@@ -76,6 +78,7 @@ enum Drag {
 /// Interactive state of the standalone matrix explorer.
 struct State {
     preset: usize,
+    clockwise: bool,
     menu_open: bool,
     target: Mat2,
     t: f32,
@@ -92,6 +95,7 @@ impl State {
     fn new() -> State {
         State {
             preset: 0,
+            clockwise: false,
             menu_open: false,
             target: PRESETS[0].matrix.unwrap_or(Mat2::IDENTITY),
             t: 1.0,
@@ -109,7 +113,15 @@ impl State {
         self.preset = index % PRESETS.len();
         self.menu_open = false;
         self.editing = None;
-        if let Some(m) = PRESETS[self.preset].matrix {
+        if self.preset == ROTATION_PRESET {
+            self.target = if self.clockwise {
+                Mat2::rotation_cw(FRAC_PI_4)
+            } else {
+                Mat2::rotation_ccw(FRAC_PI_4)
+            };
+            self.t = 0.0;
+            self.playing = true;
+        } else if let Some(m) = PRESETS[self.preset].matrix {
             self.target = m;
             self.t = 0.0;
             self.playing = true;
@@ -119,15 +131,53 @@ impl State {
         }
     }
 
+    /// Switch rotation direction (`CW` or `CCW`) and animate the 45-degree turn.
+    fn set_rotation_dir(&mut self, clockwise: bool) {
+        self.clockwise = clockwise;
+        self.pick_preset(ROTATION_PRESET);
+    }
+
     /// Mark the matrix as custom whenever the user directly edits entries.
     fn sync_preset_tag(&mut self) {
-        if let Some(found) = PRESETS
+        if self.target.approx_eq(Mat2::rotation_ccw(FRAC_PI_4)) {
+            self.preset = ROTATION_PRESET;
+            self.clockwise = false;
+        } else if self.target.approx_eq(Mat2::rotation_cw(FRAC_PI_4)) {
+            self.preset = ROTATION_PRESET;
+            self.clockwise = true;
+        } else if let Some(found) = PRESETS
             .iter()
             .position(|p| p.matrix.is_some_and(|m| m.approx_eq(self.target)))
         {
             self.preset = found;
         } else {
             self.preset = CUSTOM_PRESET;
+        }
+    }
+
+    /// Display name for the currently selected preset.
+    fn preset_label(&self) -> &'static str {
+        if self.preset == ROTATION_PRESET {
+            if self.clockwise {
+                "ROTATION 45 DEG (CW)"
+            } else {
+                "ROTATION 45 DEG (CCW)"
+            }
+        } else {
+            PRESETS[self.preset].name
+        }
+    }
+
+    /// Short description line under the dropdown.
+    fn preset_note(&self) -> &'static str {
+        if self.preset == ROTATION_PRESET {
+            if self.clockwise {
+                "CLOCKWISE -45 DEG: [COS, SIN; -SIN, COS]."
+            } else {
+                "COUNTER-CLOCKWISE +45 DEG: [COS, -SIN; SIN, COS]."
+            }
+        } else {
+            PRESETS[self.preset].note
         }
     }
 
@@ -294,6 +344,9 @@ fn handle_keyboard(f: &Frame, state: &mut State) {
             state.playing = true;
         }
     }
+    if f.input.key_pressed(key::C) {
+        state.set_rotation_dir(!state.clockwise);
+    }
     if f.input.key_pressed(key::R) {
         state.target = Mat2::IDENTITY;
         state.t = 1.0;
@@ -345,7 +398,7 @@ fn draw_controls(f: &mut Frame, state: &mut State, panel: (f32, f32, f32, f32)) 
         trig.0 + 18.0,
         trig.1 + 17.0,
         2.5,
-        PRESETS[state.preset].name,
+        state.preset_label(),
         Color::WHITE,
     );
     let chevron = if state.menu_open { "^" } else { "V" };
@@ -387,6 +440,11 @@ fn draw_controls(f: &mut Frame, state: &mut State, panel: (f32, f32, f32, f32)) 
             let text_col = if selected { BG } else { INK };
             f.text(row.0 + 16.0, row.1 + 14.0, 2.4, preset.name, text_col);
             if let Some(m) = preset.matrix {
+                let m = if i == ROTATION_PRESET && state.clockwise {
+                    Mat2::rotation_cw(FRAC_PI_4)
+                } else {
+                    m
+                };
                 let tag = format!("[{:.1},{:.1}; {:.1},{:.1}]", m.a11, m.a12, m.a21, m.a22);
                 let tw = f.text_width(1.7, &tag);
                 f.text(
@@ -499,7 +557,7 @@ fn draw_controls(f: &mut Frame, state: &mut State, panel: (f32, f32, f32, f32)) 
 /// `a11`, `a12`, `a21`, and `a22`.
 fn draw_matrix_editor(f: &mut Frame, state: &mut State, x: f32, y: f32, w: f32) {
     let (mx, my) = f.mouse();
-    f.text(x, y, 1.85, PRESETS[state.preset].note, DIM);
+    f.text(x, y, 1.85, state.preset_note(), DIM);
 
     // Visual 2x2 bracketed matrix display with clickable direct-edit cells.
     let box_y = y + 32.0;
@@ -731,9 +789,16 @@ fn draw_canvas(f: &mut Frame, state: &mut State, rect: (f32, f32, f32, f32)) {
 
     f.rect(rect.0, rect.1, rect.2, rect.3, Color::rgb(0.04, 0.05, 0.08));
 
+    // Reserve upper-left formula card hit area so clicking CCW/CW doesn't drag grid handles.
+    let formula_card = (rect.0 + 16.0, rect.1 + 16.0, 560.0, 212.0);
+
     // Handle direct dragging of I-hat, J-hat, and V on the canvas.
     let (mx, my) = f.mouse();
-    if !state.menu_open && f.input.mouse_pressed() && hit_rect(mx, my, rect) {
+    if !state.menu_open
+        && f.input.mouse_pressed()
+        && hit_rect(mx, my, rect)
+        && !hit_rect(mx, my, formula_card)
+    {
         state.commit_edit();
         let mut best_d = 30.0f32;
         let mut pick = Drag::None;
@@ -922,13 +987,35 @@ fn draw_canvas(f: &mut Frame, state: &mut State, rect: (f32, f32, f32, f32)) {
     }
 
     // 6. Basis vectors i-hat (coral-red) and j-hat (emerald-green) + handles.
+    if state.preset == ROTATION_PRESET {
+        // Draw a directional sweep arc from +X to i-hat showing CCW vs CW turn.
+        let sweep_angle = if state.clockwise {
+            -FRAC_PI_4 * state.t
+        } else {
+            FRAC_PI_4 * state.t
+        };
+        let steps = 24;
+        let arc_r = 0.62;
+        for k in 0..steps {
+            let a0 = sweep_angle * (k as f32 / steps as f32);
+            let a1 = sweep_angle * ((k + 1) as f32 / steps as f32);
+            canvas.seg(
+                f,
+                Vec2::new(arc_r * a0.cos(), arc_r * a0.sin()),
+                Vec2::new(arc_r * a1.cos(), arc_r * a1.sin()),
+                3.0,
+                ACCENT,
+            );
+        }
+    }
     canvas.arrow(f, Vec2::ZERO, p10, 5.5, I_COLOR);
     canvas.arrow(f, Vec2::ZERO, p01, 5.5, J_COLOR);
     canvas.handle(f, p10, "I", I_COLOR);
     canvas.handle(f, p01, "J", J_COLOR);
 
-    // Canvas border and top-right legend pill.
+    // Canvas border, upper-left rotation matrix formula card, and top-right legend pill.
     f.frame_rect(rect.0, rect.1, rect.2, rect.3, 2.0, EDGE);
+    draw_rotation_formula_card(f, state, formula_card);
     let leg = (rect.0 + rect.2 - 266.0, rect.1 + 16.0, 250.0, 102.0);
     f.rect(leg.0, leg.1, leg.2, leg.3, PANEL);
     f.frame_rect(leg.0, leg.1, leg.2, leg.3, 1.5, EDGE);
@@ -938,6 +1025,118 @@ fn draw_canvas(f: &mut Frame, state: &mut State, rect: (f32, f32, f32, f32)) {
     f.text(leg.0 + 42.0, leg.1 + 43.0, 1.9, "J-HAT (A12, A22)", J_COLOR);
     f.rect(leg.0 + 14.0, leg.1 + 78.0, 18.0, 6.0, V_COLOR);
     f.text(leg.0 + 42.0, leg.1 + 73.0, 1.9, "V -> A * V", V_COLOR);
+}
+
+/// Draw the upper-left Rotation Matrix Formula card showing both
+/// counter-clockwise `[cos -sin; sin cos]` and clockwise `[cos sin; -sin cos]`
+/// formulas with clickable `CCW` / `CW` buttons.
+fn draw_rotation_formula_card(f: &mut Frame, state: &mut State, card: (f32, f32, f32, f32)) {
+    let (cx, cy, cw, ch) = card;
+    let is_rot = state.preset == ROTATION_PRESET;
+    f.rect(cx, cy, cw, ch, PANEL);
+    f.frame_rect(cx, cy, cw, ch, 2.0, if is_rot { ACCENT } else { EDGE });
+
+    // Card header + CCW / CW direction buttons.
+    f.text(cx + 16.0, cy + 16.0, 2.0, "ROTATION MATRIX", Color::WHITE);
+    let ccw_btn = (cx + cw - 236.0, cy + 10.0, 110.0, 32.0);
+    let cw_btn = (cx + cw - 120.0, cy + 10.0, 106.0, 32.0);
+    let ccw_on = is_rot && !state.clockwise;
+    let cw_on = is_rot && state.clockwise;
+    if ui_button(f, ccw_btn, "CCW (+)", ccw_on) && !state.menu_open {
+        state.set_rotation_dir(false);
+    }
+    if ui_button(f, cw_btn, "CW (-)", cw_on) && !state.menu_open {
+        state.set_rotation_dir(true);
+    }
+
+    let (mx, my) = f.mouse();
+    let row_w = cw - 28.0;
+    let row_h = 68.0;
+
+    // Row 1: Counter-Clockwise formula [ cos  -sin ; sin  cos ]
+    let r_ccw = (cx + 14.0, cy + 52.0, row_w, row_h);
+    let hover_ccw = hit_rect(mx, my, r_ccw);
+    draw_rot_formula_row(
+        f,
+        r_ccw,
+        "CCW (+TH)",
+        "COS(TH)",
+        "-SIN(TH)",
+        "SIN(TH)",
+        "COS(TH)",
+        ccw_on,
+        hover_ccw,
+    );
+    if hover_ccw && f.input.mouse_pressed() && !state.menu_open {
+        state.set_rotation_dir(false);
+    }
+
+    // Row 2: Clockwise formula [ cos  sin ; -sin  cos ]
+    let r_cw = (cx + 14.0, cy + 128.0, row_w, row_h);
+    let hover_cw = hit_rect(mx, my, r_cw);
+    draw_rot_formula_row(
+        f,
+        r_cw,
+        "CW  (-TH)",
+        "COS(TH)",
+        " SIN(TH)",
+        "-SIN(TH)",
+        "COS(TH)",
+        cw_on,
+        hover_cw,
+    );
+    if hover_cw && f.input.mouse_pressed() && !state.menu_open {
+        state.set_rotation_dir(true);
+    }
+}
+
+/// Draw one bracketed 2x2 symbolic rotation matrix row inside the formula card.
+#[allow(clippy::too_many_arguments)]
+fn draw_rot_formula_row(
+    f: &mut Frame,
+    r: (f32, f32, f32, f32),
+    tag: &str,
+    a11: &str,
+    a12: &str,
+    a21: &str,
+    a22: &str,
+    active: bool,
+    hover: bool,
+) {
+    let bg = if active {
+        Color::rgb(0.14, 0.21, 0.32)
+    } else if hover {
+        CARD_HI
+    } else {
+        CARD
+    };
+    f.rect(r.0, r.1, r.2, r.3, bg);
+    f.frame_rect(r.0, r.1, r.2, r.3, 1.5, if active { ACCENT } else { EDGE });
+
+    let tag_col = if active { ACCENT } else { DIM };
+    f.text(r.0 + 12.0, r.1 + 25.0, 2.0, tag, tag_col);
+
+    // Bracketed 2x2 matrix `[ a11  a12 ; a21  a22 ]`
+    let bx0 = r.0 + 150.0;
+    let bx1 = r.0 + r.2 - 14.0;
+    let by0 = r.1 + 8.0;
+    let by1 = r.1 + r.3 - 8.0;
+    let br_col = if active { Color::WHITE } else { DIM };
+    f.rect(bx0, by0, 3.0, by1 - by0, br_col);
+    f.rect(bx0, by0, 12.0, 3.0, br_col);
+    f.rect(bx0, by1 - 3.0, 12.0, 3.0, br_col);
+    f.rect(bx1 - 3.0, by0, 3.0, by1 - by0, br_col);
+    f.rect(bx1 - 12.0, by0, 12.0, 3.0, br_col);
+    f.rect(bx1 - 12.0, by1 - 3.0, 12.0, 3.0, br_col);
+
+    let c1_col = if active { I_COLOR } else { INK };
+    let c2_col = if active { J_COLOR } else { INK };
+    let col1_x = bx0 + 24.0;
+    let col2_x = bx0 + 196.0;
+    f.text(col1_x, r.1 + 14.0, 2.1, a11, c1_col);
+    f.text(col2_x, r.1 + 14.0, 2.1, a12, c2_col);
+    f.text(col1_x, r.1 + 40.0, 2.1, a21, c1_col);
+    f.text(col2_x, r.1 + 40.0, 2.1, a22, c2_col);
 }
 
 fn main() {
@@ -979,7 +1178,7 @@ fn main() {
             24.0,
             f.height - 34.0,
             1.9,
-            "CLICK TRANSFORMATION MENU OR EDIT A11..A22 - DRAG I/J/V ON GRID - SPACE ANIMATE - UP/DOWN PRESET - R IDENTITY - ESC QUIT",
+            "CLICK TRANSFORMATION OR A11..A22 - C TOGGLE CW/CCW - DRAG I/J/V - SPACE ANIMATE - UP/DOWN PRESET - R IDENTITY - ESC QUIT",
             DIM,
         );
     });

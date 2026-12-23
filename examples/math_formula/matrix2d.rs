@@ -38,6 +38,9 @@ use crate::{
 /// Composition order options for Mode 0.
 pub const ORDERS: [&str; 2] = ["T * R * S", "R * T * S"];
 
+/// Rotation direction options for Mode 1.
+pub const DIRECTIONS: [&str; 2] = ["CCW (+TH)", "CW (-TH)"];
+
 /// Scale presets for Mode 2.
 pub const SCALE_PRESETS: [&str; 4] = ["FREE HANDLE", "UNIFORM", "MIRROR X", "MIRROR Y"];
 
@@ -223,6 +226,7 @@ impl Mat3 {
 pub fn option(mode: usize) -> Option<(&'static str, &'static [&'static str])> {
     match mode {
         0 => Some(("ORDER", &ORDERS)),
+        1 => Some(("DIRECTION", &DIRECTIONS)),
         2 => Some(("PRESET", &SCALE_PRESETS)),
         3 => Some(("PRESET", &BASIS_PRESETS)),
         _ => None,
@@ -507,9 +511,11 @@ fn trs_page(f: &mut Frame, plot: &Plot, pts: &mut [Vec2], ui: &mut Ui) {
     );
 }
 
-/// Mode 1 — Pure 2-D rotation matrix `R(theta)` with an orbiting point `P`.
+/// Mode 1 — Pure 2-D rotation matrix `R(theta)` (CCW or CW) with an orbiting point `P`.
 fn rotate_page(f: &mut Frame, plot: &Plot, pts: &mut [Vec2], ui: &mut Ui) {
-    let angle = sweep(ui, f, 0.12) * TAU;
+    let cw = (ui.opt % DIRECTIONS.len()) == 1;
+    let mag = sweep(ui, f, 0.12) * TAU;
+    let angle = if cw { -mag } else { mag };
     let m = Mat3::rotation(angle);
     let p = pts[5];
     let rp = m.transform_point(p);
@@ -527,23 +533,44 @@ fn rotate_page(f: &mut Frame, plot: &Plot, pts: &mut [Vec2], ui: &mut Ui) {
     dot(f, plot, rp, 7.0, Color::MAGENTA);
     handle(f, plot, p, "P", Color::ORANGE);
 
-    let (s, c) = angle.sin_cos();
-    let deg = rad_to_deg(angle);
+    let (s, c) = mag.sin_cos();
+    let deg = rad_to_deg(mag);
+    let (title, r_row0, r_row1, live0, live1) = if cw {
+        (
+            "# 2D ROTATION: CLOCKWISE (CW)",
+            "R_CW(TH) = |  COS(TH)   SIN(TH) |",
+            "           | -SIN(TH)   COS(TH) |",
+            format!("| {:+6.3}  {:+6.3} |", c, s),
+            format!("| {:+6.3}  {:+6.3} |", -s, c),
+        )
+    } else {
+        (
+            "# 2D ROTATION: COUNTER-CLOCKWISE (CCW)",
+            "R_CCW(TH) = | COS(TH)  -SIN(TH) |",
+            "            | SIN(TH)   COS(TH) |",
+            format!("| {:+6.3}  {:+6.3} |", c, -s),
+            format!("| {:+6.3}  {:+6.3} |", s, c),
+        )
+    };
     formula(
         f,
         &[
-            "# 2D ROTATION MATRIX R(TH)",
+            title,
             "",
-            "R(TH) = | COS(TH)  -SIN(TH) |",
-            "        | SIN(TH)   COS(TH) |",
+            r_row0,
+            r_row1,
             "",
-            "X' = X COS(TH) - Y SIN(TH)",
-            "Y' = X SIN(TH) + Y COS(TH)",
+            "> COMPARE: CCW HAS -SIN TOP-RIGHT; CW HAS -SIN BOTTOM-LEFT.",
+            "CW:  | COS   SIN |      CCW: | COS  -SIN |",
+            "     |-SIN   COS |           | SIN   COS |",
             "",
             "# LIVE VALUES",
-            &format!("TH = {deg:5.1} DEG  ({angle:.3} RAD)"),
-            &format!("| {:+6.3}  {:+6.3} |", c, -s),
-            &format!("| {:+6.3}  {:+6.3} |", s, c),
+            &format!(
+                "TH = {deg:5.1} DEG  ({mag:.3} RAD)   DIR = {}",
+                DIRECTIONS[usize::from(cw)]
+            ),
+            &live0,
+            &live1,
             "",
             &format!("P  = ({:+.2}, {:+.2})   |P| = {radius:.2}", p.x, p.y),
             &format!(
@@ -553,8 +580,7 @@ fn rotate_page(f: &mut Frame, plot: &Plot, pts: &mut [Vec2], ui: &mut Ui) {
                 rp.length()
             ),
             "",
-            "> DET(R) = COS^2 + SIN^2 = 1.000 (AREA PRESERVED).",
-            "> LENGTHS AND ANGLES STAY FIXED; R^-1 = R^T = R(-TH).",
+            "> UP/DOWN SWITCHES CCW VS CW. DET(R) = 1.000.",
         ],
     );
 }

@@ -92,6 +92,20 @@ impl Mat2 {
         Mat2 { a11, a12, a21, a22 }
     }
 
+    /// Counter-clockwise rotation by `angle` radians:
+    /// `[[cos, -sin], [sin, cos]]`.
+    pub fn rotation_ccw(angle: f32) -> Mat2 {
+        let (s, c) = angle.sin_cos();
+        Mat2::new(c, -s, s, c)
+    }
+
+    /// Clockwise rotation by `angle` radians:
+    /// `[[cos, sin], [-sin, cos]]`.
+    pub fn rotation_cw(angle: f32) -> Mat2 {
+        let (s, c) = angle.sin_cos();
+        Mat2::new(c, s, -s, c)
+    }
+
     /// Column 1 (`i-hat`), where `(1, 0)` lands.
     pub const fn i_hat(self) -> Vec2 {
         Vec2::new(self.a11, self.a21)
@@ -167,6 +181,9 @@ pub struct Preset {
     /// `None` for "Custom matrix" (keeps current entries).
     pub matrix: Option<Mat2>,
 }
+
+/// Index of `"Rotation 45 DEG"` in [`PRESETS`].
+pub const ROTATION_PRESET: usize = 1;
 
 /// Index of `"Custom matrix"` in [`PRESETS`].
 pub const CUSTOM_PRESET: usize = 6;
@@ -331,6 +348,23 @@ mod tests {
         assert!(close(proj.determinant(), 0.0));
         let flat = proj.transform(Vec2::new(3.0, 7.0));
         assert!(close(flat.x, 3.0) && close(flat.y, 0.0));
+    }
+
+    #[test]
+    fn rotation_ccw_and_cw_are_inverses() {
+        let angle = std::f32::consts::FRAC_PI_4;
+        let ccw = Mat2::rotation_ccw(angle);
+        let cw = Mat2::rotation_cw(angle);
+        // CCW maps (1, 0) into quadrant I (+x, +y); CW maps (1, 0) into quadrant IV (+x, -y).
+        let p_ccw = ccw.transform(Vec2::new(1.0, 0.0));
+        let p_cw = cw.transform(Vec2::new(1.0, 0.0));
+        assert!(p_ccw.x > 0.0 && p_ccw.y > 0.0);
+        assert!(p_cw.x > 0.0 && p_cw.y < 0.0);
+        assert!(close(ccw.determinant(), 1.0) && close(cw.determinant(), 1.0));
+        // Applying CW after CCW returns to the original vector.
+        let v = Vec2::new(2.0, -1.0);
+        let back = cw.transform(ccw.transform(v));
+        assert!(close(back.x, v.x) && close(back.y, v.y));
     }
 
     #[test]

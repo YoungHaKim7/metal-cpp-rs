@@ -25,6 +25,8 @@ cargo test --example matrix
   - Dedicated sliders and `-` / `+` step buttons (`-2.50` to `+2.50`)
   - Click any cell in the bracketed `A = [ a11 a12 ; a21 a22 ]` box to type a numeric value directly (`ENTER` to apply)
   - Drag the basis vectors **`i-hat`** (red) and **`j-hat`** (green) directly on the coordinate grid
+- **Clockwise (`CW`) & Counter-Clockwise (`CCW`) rotation toggle**:
+  - Upper-left **Rotation Matrix Formula Card** displays both symbolic matrices side by side (`CCW: [cos, -sin; sin, cos]` and `CW: [cos, sin; -sin, cos]`) with clickable `CCW (+)` / `CW (-)` controls (`C` shortcut) and a directional sweep arc on the grid
 - **Real-time morphing (`T`)**: selecting any preset smoothly animates from Identity (`T = 0`) to Matrix `A` (`T = 1`); drag the `T` slider or press `SPACE` to replay anytime
 - **Live readout**: determinant `det(A)`, orientation / collapse status, trace, `i-hat`, `j-hat`, and an optional draggable vector `v -> A*v`
 
